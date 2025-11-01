@@ -186,14 +186,17 @@ export default function EditCandidateDialog({ candidate, open, onOpenChange }: E
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>Associated Job</FormLabel>
-                  <Select onValueChange={field.onChange} defaultValue={field.value || ""}>
+                  <Select 
+                    onValueChange={(value) => field.onChange(value === "none" ? "" : value)} 
+                    defaultValue={field.value || "none"}
+                  >
                     <FormControl>
                       <SelectTrigger data-testid="select-candidate-job">
                         <SelectValue placeholder="Select a job (optional)" />
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
-                      <SelectItem value="">No job</SelectItem>
+                      <SelectItem value="none">No job</SelectItem>
                       {jobs?.map((job: any) => (
                         <SelectItem key={job.id} value={job.id}>
                           {job.title}
