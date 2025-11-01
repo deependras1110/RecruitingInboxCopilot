@@ -3,29 +3,33 @@ import { Badge } from "@/components/ui/badge";
 import { Linkedin, Github, MapPin, Briefcase, Calendar } from "lucide-react";
 
 interface CandidateCardProps {
+  id: string;
   name: string;
   email: string;
-  phone?: string;
-  linkedin?: string;
-  github?: string;
-  location?: string;
-  skills: string[];
-  yearsExp?: number;
-  currentRole?: string;
-  score?: number;
+  phone?: string | null;
+  linkedin?: string | null;
+  github?: string | null;
+  location?: string | null;
+  skills?: string[];
+  yearsExp?: number | null;
+  currentRole?: string | null;
+  score?: number | null;
+  status?: string;
 }
 
 export default function CandidateCard({
+  id,
   name,
   email,
   phone,
   linkedin,
   github,
   location,
-  skills,
+  skills = [],
   yearsExp,
   currentRole,
   score,
+  status,
 }: CandidateCardProps) {
   return (
     <Card className="p-6 border-l-4 border-l-primary" data-testid="candidate-card">

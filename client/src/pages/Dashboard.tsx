@@ -3,8 +3,63 @@ import ActivityFeedItem from "@/components/ActivityFeedItem";
 import { Button } from "@/components/ui/button";
 import { Mail, Users, Filter, Reply, ArrowRight, Tag, UserCheck } from "lucide-react";
 import { Link } from "wouter";
+import { useQuery } from "@tanstack/react-query";
+import type { Activity } from "@shared/schema";
+
+interface Stats {
+  unrepliedCount: number;
+  screenedCount: number;
+  avgCandidateScore: number;
+  activeJobsCount: number;
+  totalThreads: number;
+  totalCandidates: number;
+}
+
+const ORGANIZATION_ID = "621ee8a7-f075-45fb-8105-3daedf180787";
 
 export default function Dashboard() {
+  const { data: stats, isLoading: loadingStats } = useQuery<Stats>({
+    queryKey: ["/api/stats"],
+    queryFn: async () => {
+      const response = await fetch("/api/stats", {
+        headers: { "X-Organization-Id": ORGANIZATION_ID }
+      });
+      return response.json();
+    }
+  });
+
+  const { data: activities = [], isLoading: loadingActivities } = useQuery<Activity[]>({
+    queryKey: ["/api/activities"],
+    queryFn: async () => {
+      const response = await fetch("/api/activities?limit=5", {
+        headers: { "X-Organization-Id": ORGANIZATION_ID }
+      });
+      return response.json();
+    }
+  });
+
+  const getActivityIcon = (type: string) => {
+    switch (type) {
+      case "email_classified": return Mail;
+      case "auto_reply_sent": return Reply;
+      case "labels_updated": return Tag;
+      case "candidate_scored": return UserCheck;
+      case "vendor_filtered": return Filter;
+      default: return Mail;
+    }
+  };
+
+  const getAgentName = (type: string) => {
+    switch (type) {
+      case "email_classified": return "Classifier";
+      case "auto_reply_sent": return "CandidateConcierge";
+      case "labels_updated": return "Classifier";
+      case "candidate_scored": return "Screening";
+      case "vendor_filtered": return "VendorFilter";
+      default: return "System";
+    }
+  };
+
   return (
     <div className="space-y-8">
       <div>
@@ -14,28 +69,32 @@ export default function Dashboard() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <KPICard 
-          title="Inbound Today" 
-          value={42} 
+          title="Unreplied Threads" 
+          value={loadingStats ? 0 : stats?.unrepliedCount || 0} 
           icon={Mail}
-          trend={{ value: 12, isPositive: true }}
+          description="Needs attention"
+          data-testid="kpi-unreplied-threads"
         />
         <KPICard 
-          title="Candidates (7d)" 
-          value={28} 
+          title="Screened Candidates" 
+          value={loadingStats ? 0 : stats?.screenedCount || 0} 
           icon={Users}
-          description="Avg score: 76/100"
+          description={`Avg score: ${stats?.avgCandidateScore || 0}/100`}
+          data-testid="kpi-screened-candidates"
         />
         <KPICard 
-          title="Vendors Filtered" 
-          value={8} 
+          title="Active Jobs" 
+          value={loadingStats ? 0 : stats?.activeJobsCount || 0} 
           icon={Filter}
-          description="Last 7 days"
+          description="Currently hiring"
+          data-testid="kpi-active-jobs"
         />
         <KPICard 
-          title="Auto-Replies" 
-          value={35} 
-          icon={Reply}
-          trend={{ value: 8, isPositive: true }}
+          title="Total Candidates" 
+          value={loadingStats ? 0 : stats?.totalCandidates || 0} 
+          icon={UserCheck}
+          description="All time"
+          data-testid="kpi-total-candidates"
         />
       </div>
 
@@ -51,46 +110,27 @@ export default function Dashboard() {
         </div>
 
         <div className="border rounded-lg divide-y">
-          <ActivityFeedItem
-            id="1"
-            action="Message received"
-            details="New candidate inquiry from jane.doe@example.com"
-            timestamp={new Date(Date.now() - 1000 * 60 * 5)}
-            icon={Mail}
-            agentName="Classifier"
-          />
-          <ActivityFeedItem
-            id="2"
-            action="Auto-reply sent"
-            details="Candidate acknowledgment sent to jane.doe@example.com"
-            timestamp={new Date(Date.now() - 1000 * 60 * 10)}
-            icon={Reply}
-            agentName="CandidateConcierge"
-          />
-          <ActivityFeedItem
-            id="3"
-            action="Labels updated"
-            details="Added labels: candidate, replied, screened"
-            timestamp={new Date(Date.now() - 1000 * 60 * 10)}
-            icon={Tag}
-            agentName="Classifier"
-          />
-          <ActivityFeedItem
-            id="4"
-            action="Candidate scored"
-            details="Profile scored 85/100 based on Senior React Developer JD"
-            timestamp={new Date(Date.now() - 1000 * 60 * 11)}
-            icon={UserCheck}
-            agentName="Screening"
-          />
-          <ActivityFeedItem
-            id="5"
-            action="Vendor filtered"
-            details="Auto-declined partnership inquiry from sales@vendor.com"
-            timestamp={new Date(Date.now() - 1000 * 60 * 60)}
-            icon={Filter}
-            agentName="VendorFilter"
-          />
+          {loadingActivities ? (
+            <div className="p-8 text-center text-muted-foreground">
+              Loading activities...
+            </div>
+          ) : activities.length === 0 ? (
+            <div className="p-8 text-center text-muted-foreground">
+              No recent activity
+            </div>
+          ) : (
+            activities.map((activity) => (
+              <ActivityFeedItem
+                key={activity.id}
+                id={activity.id}
+                action={activity.title}
+                details={activity.description || ""}
+                timestamp={new Date(activity.createdAt)}
+                icon={getActivityIcon(activity.type)}
+                agentName={getAgentName(activity.type)}
+              />
+            ))
+          )}
         </div>
       </div>
     </div>

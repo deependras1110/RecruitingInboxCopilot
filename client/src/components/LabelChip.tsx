@@ -15,6 +15,8 @@ export type LabelType =
 interface LabelChipProps {
   label: LabelType;
   className?: string;
+  isSelected?: boolean;
+  onClick?: () => void;
 }
 
 const labelConfig: Record<LabelType, { color: string; text: string }> = {
@@ -29,13 +31,20 @@ const labelConfig: Record<LabelType, { color: string; text: string }> = {
   followed_up: { color: "bg-indigo-500/10 text-indigo-700 dark:text-indigo-400", text: "Followed Up" },
 };
 
-export default function LabelChip({ label, className }: LabelChipProps) {
+export default function LabelChip({ label, className, isSelected, onClick }: LabelChipProps) {
   const config = labelConfig[label];
   
   return (
     <Badge 
       variant="secondary" 
-      className={cn("text-xs font-medium", config.color, className)}
+      className={cn(
+        "text-xs font-medium",
+        config.color,
+        onClick && "cursor-pointer hover-elevate active-elevate-2",
+        isSelected && "ring-2 ring-primary",
+        className
+      )}
+      onClick={onClick}
       data-testid={`label-${label}`}
     >
       {config.text}

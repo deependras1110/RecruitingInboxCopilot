@@ -10,61 +10,34 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useQuery } from "@tanstack/react-query";
+import type { Candidate } from "@shared/schema";
 
-const mockCandidates = [
-  {
-    id: "1",
-    name: "Jane Doe",
-    email: "jane.doe@example.com",
-    phone: "+1 (555) 123-4567",
-    linkedin: "https://linkedin.com/in/janedoe",
-    github: "https://github.com/janedoe",
-    location: "San Francisco, CA",
-    skills: ["React", "TypeScript", "Node.js", "GraphQL", "AWS", "Docker", "PostgreSQL", "Redis"],
-    yearsExp: 5,
-    currentRole: "Senior Frontend Developer",
-    score: 85,
-  },
-  {
-    id: "2",
-    name: "John Smith",
-    email: "john.smith@example.com",
-    linkedin: "https://linkedin.com/in/johnsmith",
-    github: "https://github.com/johnsmith",
-    location: "New York, NY",
-    skills: ["Python", "Django", "PostgreSQL", "Redis", "Kubernetes", "Docker"],
-    yearsExp: 7,
-    currentRole: "Senior Backend Engineer",
-    score: 92,
-  },
-  {
-    id: "3",
-    name: "Alice Johnson",
-    email: "alice.j@example.com",
-    phone: "+1 (555) 987-6543",
-    linkedin: "https://linkedin.com/in/alicejohnson",
-    location: "Austin, TX",
-    skills: ["React", "Vue", "JavaScript", "CSS", "Figma"],
-    yearsExp: 3,
-    currentRole: "Frontend Developer",
-    score: 68,
-  },
-];
+const ORGANIZATION_ID = "621ee8a7-f075-45fb-8105-3daedf180787";
 
 export default function CandidatesPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState("score");
 
-  const filteredCandidates = mockCandidates
+  const { data: candidates = [], isLoading } = useQuery<Candidate[]>({
+    queryKey: ["/api/candidates"],
+    queryFn: async () => {
+      const response = await fetch("/api/candidates", {
+        headers: { "X-Organization-Id": ORGANIZATION_ID }
+      });
+      return response.json();
+    }
+  });
+
+  const filteredCandidates = candidates
     .filter(candidate => 
       !searchQuery ||
-      candidate.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      candidate.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      candidate.skills.some(skill => skill.toLowerCase().includes(searchQuery.toLowerCase()))
+      candidate.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      candidate.email.toLowerCase().includes(searchQuery.toLowerCase())
     )
     .sort((a, b) => {
       if (sortBy === "score") return (b.score || 0) - (a.score || 0);
-      if (sortBy === "name") return a.name.localeCompare(b.name);
+      if (sortBy === "name") return (a.name || "").localeCompare(b.name || "");
       return 0;
     });
 
@@ -80,7 +53,7 @@ export default function CandidatesPage() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
           <Input
             type="search"
-            placeholder="Search by name, email, or skills..."
+            placeholder="Search by name or email..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="pl-10"
@@ -98,18 +71,28 @@ export default function CandidatesPage() {
         </Select>
       </div>
 
-      {filteredCandidates.length === 0 ? (
+      {isLoading ? (
+        <div className="p-12 text-center text-muted-foreground">
+          Loading candidates...
+        </div>
+      ) : filteredCandidates.length === 0 ? (
         <EmptyState
           icon={Users}
           title={searchQuery ? "No candidates found" : "No candidates yet"}
-          description={searchQuery 
-            ? "Try adjusting your search query"
-            : "When candidates apply to your positions, their profiles will appear here"}
+          description={searchQuery ? "Try a different search term" : "Candidates will appear here as they apply"}
         />
       ) : (
-        <div className="grid grid-cols-1 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {filteredCandidates.map(candidate => (
-            <CandidateCard key={candidate.id} {...candidate} />
+            <CandidateCard
+              key={candidate.id}
+              id={candidate.id}
+              name={candidate.name || "Unknown"}
+              email={candidate.email}
+              phone={candidate.phone}
+              score={candidate.score}
+              status={candidate.status}
+            />
           ))}
         </div>
       )}
