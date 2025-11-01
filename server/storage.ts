@@ -151,6 +151,10 @@ export class DbStorage implements IStorage {
   }
 
   async deleteJob(id: string, organizationId: string): Promise<void> {
+    await db.update(candidates).set({ jobId: null }).where(
+      and(eq(candidates.jobId, id), eq(candidates.organizationId, organizationId))
+    );
+    
     await db.delete(jobs).where(
       and(eq(jobs.id, id), eq(jobs.organizationId, organizationId))
     );
@@ -201,6 +205,10 @@ export class DbStorage implements IStorage {
   }
 
   async deleteCandidate(id: string, organizationId: string): Promise<void> {
+    await db.update(threads).set({ candidateId: null }).where(
+      and(eq(threads.candidateId, id), eq(threads.organizationId, organizationId))
+    );
+    
     await db.delete(candidates).where(
       and(eq(candidates.id, id), eq(candidates.organizationId, organizationId))
     );
