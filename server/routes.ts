@@ -11,6 +11,7 @@ import {
 } from "@shared/schema";
 import { fromZodError } from "zod-validation-error";
 import { z } from "zod";
+import { processAgentMailWebhook } from "./agentmail";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   
@@ -276,9 +277,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     
     setImmediate(async () => {
       try {
-        console.log("AgentMail webhook received:", JSON.stringify(req.body, null, 2));
+        await processAgentMailWebhook(req.body);
       } catch (error) {
-        console.error("Error processing webhook:", error);
+        console.error("Error processing AgentMail webhook:", error);
       }
     });
   });

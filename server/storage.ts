@@ -23,6 +23,7 @@ export interface IStorage {
   
   getInboxes(organizationId: string): Promise<Inbox[]>;
   getInbox(id: string, organizationId: string): Promise<Inbox | undefined>;
+  getInboxByAgentMailId(agentmailInboxId: string): Promise<Inbox | undefined>;
   createInbox(inbox: InsertInbox): Promise<Inbox>;
   updateInbox(id: string, organizationId: string, data: Partial<InsertInbox>): Promise<Inbox>;
   
@@ -39,6 +40,7 @@ export interface IStorage {
   
   getThreads(organizationId: string, filters?: { labels?: LabelType[], search?: string }): Promise<Thread[]>;
   getThread(id: string, organizationId: string): Promise<Thread | undefined>;
+  getThreadByAgentMailId(agentmailThreadId: string, organizationId: string): Promise<Thread | undefined>;
   createThread(thread: InsertThread): Promise<Thread>;
   updateThread(id: string, organizationId: string, data: Partial<InsertThread>): Promise<Thread>;
   
@@ -83,6 +85,11 @@ export class DbStorage implements IStorage {
     const [inbox] = await db.select().from(inboxes).where(
       and(eq(inboxes.id, id), eq(inboxes.organizationId, organizationId))
     );
+    return inbox;
+  }
+
+  async getInboxByAgentMailId(agentmailInboxId: string): Promise<Inbox | undefined> {
+    const [inbox] = await db.select().from(inboxes).where(eq(inboxes.agentmailInboxId, agentmailInboxId));
     return inbox;
   }
 
@@ -193,6 +200,13 @@ export class DbStorage implements IStorage {
   async getThread(id: string, organizationId: string): Promise<Thread | undefined> {
     const [thread] = await db.select().from(threads).where(
       and(eq(threads.id, id), eq(threads.organizationId, organizationId))
+    );
+    return thread;
+  }
+
+  async getThreadByAgentMailId(agentmailThreadId: string, organizationId: string): Promise<Thread | undefined> {
+    const [thread] = await db.select().from(threads).where(
+      and(eq(threads.agentmailThreadId, agentmailThreadId), eq(threads.organizationId, organizationId))
     );
     return thread;
   }

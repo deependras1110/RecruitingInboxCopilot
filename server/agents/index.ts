@@ -1,0 +1,299 @@
+import OpenAI from "openai";
+import { storage } from "../storage";
+import type { Thread, Candidate, Job } from "@shared/schema";
+
+const openai = new OpenAI({
+  apiKey: process.env.OPENAI_API_KEY || "",
+});
+
+export interface EmailContext {
+  thread: Thread;
+  latestMessageBody: string;
+  organizationId: string;
+  existingCandidate?: Candidate;
+  activeJobs: Job[];
+}
+
+export interface AgentResponse {
+  action: "reply" | "update_labels" | "create_candidate" | "escalate" | "no_action";
+  responseText?: string;
+  labels?: string[];
+  candidateData?: Partial<Candidate>;
+  escalationReason?: string;
+  metadata?: Record<string, any>;
+}
+
+export async function classifyAndProcessEmail(context: EmailContext): Promise<AgentResponse> {
+  try {
+    const classification = await classifyEmail(context);
+    
+    console.log(`Email classified as: ${classification.type}`);
+    
+    switch (classification.type) {
+      case "candidate_application":
+        return await handleCandidateApplication(context, classification);
+      
+      case "vendor_outreach":
+        return await handleVendorOutreach(context);
+      
+      case "referral":
+        return await handleReferral(context);
+      
+      case "hiring_manager_inquiry":
+        return await handleHiringManagerInquiry(context);
+      
+      case "candidate_followup":
+        return await handleCandidateFollowup(context);
+      
+      case "needs_human":
+        return await handleEscalation(context, classification.reason);
+      
+      default:
+        return {
+          action: "update_labels",
+          labels: ["needs_human"],
+        };
+    }
+  } catch (error) {
+    console.error("Error in classifyAndProcessEmail:", error);
+    return {
+      action: "escalate",
+      escalationReason: `AI processing error: ${error instanceof Error ? error.message : "Unknown error"}`,
+    };
+  }
+}
+
+interface EmailClassification {
+  type: "candidate_application" | "vendor_outreach" | "referral" | "hiring_manager_inquiry" | "candidate_followup" | "needs_human";
+  reason?: string;
+  confidence: number;
+  extractedInfo?: {
+    jobTitle?: string;
+    candidateName?: string;
+    vendorCompany?: string;
+    referrerName?: string;
+  };
+}
+
+async function classifyEmail(context: EmailContext): Promise<EmailClassification> {
+  const systemPrompt = `You are an email classification AI for a recruiting platform. 
+Your job is to analyze incoming emails and classify them into one of these categories:
+
+1. candidate_application: Job applications from candidates
+2. vendor_outreach: Sales/marketing emails from recruiting vendors
+3. referral: Employee referrals for job candidates
+4. hiring_manager_inquiry: Questions from hiring managers about candidates or roles
+5. candidate_followup: Follow-up messages from existing candidates
+6. needs_human: Complex or sensitive emails that require human review
+
+Active job openings: ${context.activeJobs.map(j => j.title).join(", ")}
+
+Analyze the email and respond in JSON format:
+{
+  "type": "classification_type",
+  "confidence": 0.95,
+  "reason": "brief explanation",
+  "extractedInfo": {}
+}`;
+
+  const userPrompt = `From: ${context.thread.fromEmail}
+Subject: ${context.thread.subject}
+
+Message:
+${context.latestMessageBody}
+
+Classify this email.`;
+
+  const response = await openai.chat.completions.create({
+    model: "gpt-4o-mini",
+    messages: [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: userPrompt },
+    ],
+    temperature: 0.3,
+    response_format: { type: "json_object" },
+  });
+
+  const result = JSON.parse(response.choices[0].message.content || "{}");
+  return result;
+}
+
+async function handleCandidateApplication(
+  context: EmailContext,
+  classification: EmailClassification
+): Promise<AgentResponse> {
+  const { thread, latestMessageBody, organizationId, activeJobs } = context;
+
+  const systemPrompt = `You are a recruiting assistant AI. A candidate has applied for a position.
+Your tasks:
+1. Analyze their email for relevant experience and job interest
+2. Match them to the best-fit job opening
+3. Score them 0-100 based on qualifications
+4. Write a professional acknowledgment email
+
+Active jobs: ${JSON.stringify(activeJobs.map(j => ({ id: j.id, title: j.title, description: j.description })))}
+
+Respond in JSON format:
+{
+  "matchedJobId": "job_id",
+  "score": 75,
+  "experience": "brief summary of qualifications",
+  "responseEmail": "email text"
+}`;
+
+  const response = await openai.chat.completions.create({
+    model: "gpt-4o-mini",
+    messages: [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: `From: ${thread.fromEmail}\nSubject: ${thread.subject}\n\n${latestMessageBody}` },
+    ],
+    temperature: 0.7,
+    response_format: { type: "json_object" },
+  });
+
+  const result = JSON.parse(response.choices[0].message.content || "{}");
+
+  let candidate = context.existingCandidate;
+  if (!candidate) {
+    candidate = await storage.createCandidate({
+      organizationId,
+      email: thread.fromEmail,
+      name: thread.fromName || extractNameFromEmail(thread.fromEmail),
+      jobId: result.matchedJobId,
+      status: "new",
+      score: result.score,
+      notes: result.experience || "",
+    });
+  } else {
+    await storage.updateCandidate(candidate.id, organizationId, {
+      score: result.score,
+      status: "screened",
+      notes: candidate.notes ? `${candidate.notes}\n\nUpdate: ${result.experience}` : result.experience,
+    });
+  }
+
+  return {
+    action: "reply",
+    responseText: result.responseEmail,
+    labels: ["candidate", "screened"],
+    candidateData: { id: candidate.id },
+    metadata: {
+      score: result.score,
+      matchedJobId: result.matchedJobId,
+    },
+  };
+}
+
+async function handleVendorOutreach(context: EmailContext): Promise<AgentResponse> {
+  const systemPrompt = `You are a polite but firm AI assistant. A vendor has sent a sales/marketing email.
+Write a brief, professional decline message. Keep it under 50 words.`;
+
+  const response = await openai.chat.completions.create({
+    model: "gpt-4o-mini",
+    messages: [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: `Write a decline message for: ${context.thread.subject}` },
+    ],
+    temperature: 0.5,
+  });
+
+  return {
+    action: "reply",
+    responseText: response.choices[0].message.content || "Thank you for reaching out. We're not interested at this time.",
+    labels: ["vendor", "replied"],
+  };
+}
+
+async function handleReferral(context: EmailContext): Promise<AgentResponse> {
+  const systemPrompt = `You are a recruiting assistant. An employee has sent a candidate referral.
+Extract the candidate details and write a thank-you email to the referrer.
+
+Respond in JSON:
+{
+  "candidateName": "name",
+  "candidateEmail": "email",
+  "referredForJob": "job title",
+  "responseEmail": "thank you message"
+}`;
+
+  const response = await openai.chat.completions.create({
+    model: "gpt-4o-mini",
+    messages: [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: `From: ${context.thread.fromEmail}\n\n${context.latestMessageBody}` },
+    ],
+    temperature: 0.7,
+    response_format: { type: "json_object" },
+  });
+
+  const result = JSON.parse(response.choices[0].message.content || "{}");
+
+  return {
+    action: "reply",
+    responseText: result.responseEmail,
+    labels: ["referral", "replied"],
+    metadata: {
+      candidateName: result.candidateName,
+      candidateEmail: result.candidateEmail,
+    },
+  };
+}
+
+async function handleHiringManagerInquiry(context: EmailContext): Promise<AgentResponse> {
+  return {
+    action: "update_labels",
+    labels: ["hiring_manager", "needs_human"],
+  };
+}
+
+async function handleCandidateFollowup(context: EmailContext): Promise<AgentResponse> {
+  if (!context.existingCandidate) {
+    return {
+      action: "update_labels",
+      labels: ["needs_human"],
+    };
+  }
+
+  const systemPrompt = `You are a recruiting assistant. A candidate is following up on their application.
+Candidate status: ${context.existingCandidate.status}
+Candidate score: ${context.existingCandidate.score}
+
+Write a professional response. If they scored well (>70), be encouraging. If lower, be polite but realistic.`;
+
+  const response = await openai.chat.completions.create({
+    model: "gpt-4o-mini",
+    messages: [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: context.latestMessageBody },
+    ],
+    temperature: 0.7,
+  });
+
+  return {
+    action: "reply",
+    responseText: response.choices[0].message.content || "",
+    labels: ["candidate", "followed_up"],
+  };
+}
+
+async function handleEscalation(context: EmailContext, reason?: string): Promise<AgentResponse> {
+  return {
+    action: "escalate",
+    escalationReason: reason || "Email requires human review",
+    labels: ["needs_human"],
+  };
+}
+
+function extractNameFromEmail(email: string): string {
+  const match = email.match(/^"?([^"<]+)"?\s*</);
+  if (match && match[1]) {
+    return match[1].trim();
+  }
+  
+  const atIndex = email.indexOf("@");
+  if (atIndex > 0) {
+    return email.substring(0, atIndex);
+  }
+  
+  return email;
+}
