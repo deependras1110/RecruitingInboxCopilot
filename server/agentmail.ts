@@ -27,26 +27,33 @@ interface AgentMailWebhookPayload {
 
 export async function processAgentMailWebhook(payload: any): Promise<void> {
   try {
-    console.log(`[Webhook] Received payload:`, JSON.stringify(payload, null, 2));
+    console.log(`[Webhook] Received event: ${payload.event_type}`);
     
-    // AgentMail uses different field names - normalize them
-    const inboxId = payload.inbox_id || payload.inboxId || payload.to?.[0]?.split('@')[1];
-    const from = payload.from || payload.sender || payload.fromEmail;
-    const messageType = payload.type || payload.event || payload.eventType;
+    // AgentMail nests the actual message data inside a "message" object
+    const message = payload.message || payload;
     
-    console.log(`Processing AgentMail webhook: ${messageType} from ${from}`);
+    const inboxId = message.inbox_id;
+    const from = message.from || message.from_;
+    const to = message.to || [];
+    const subject = message.subject || "";
+    const text = message.text || "";
+    const html = message.html || "";
+    const threadId = message.thread_id;
+    const messageId = message.message_id;
+    const timestamp = message.timestamp || message.created_at;
+    
+    console.log(`Processing message from ${from} to inbox ${inboxId}`);
 
     const inbox = await storage.getInboxByAgentMailId(inboxId);
     if (!inbox) {
       console.error(`Inbox not found for AgentMail ID: ${inboxId}`);
-      console.error(`Available inbox IDs in database:`, await storage.getInboxes(payload.organizationId || ""));
       return;
     }
 
     const organizationId = inbox.organizationId;
 
-    let thread = payload.thread_id 
-      ? await storage.getThreadByAgentMailId(payload.thread_id, organizationId)
+    let thread = threadId 
+      ? await storage.getThreadByAgentMailId(threadId, organizationId)
       : undefined;
 
     const isNewThread = !thread;
@@ -55,57 +62,57 @@ export async function processAgentMailWebhook(payload: any): Promise<void> {
       const threadData: InsertThread = {
         organizationId,
         inboxId: inbox.id,
-        agentmailThreadId: payload.thread_id || payload.message_id,
-        fromEmail: payload.from,
-        fromName: extractNameFromEmail(payload.from),
-        subject: payload.subject,
+        agentmailThreadId: threadId || messageId,
+        fromEmail: from,
+        fromName: extractNameFromEmail(from),
+        subject: subject,
         labels: ["unreplied"],
-        lastMessageAt: new Date(payload.timestamp),
+        lastMessageAt: new Date(timestamp),
       };
 
       thread = await storage.createThread(threadData);
       console.log(`Created new thread: ${thread.id}`);
     } else {
       thread = await storage.updateThread(thread.id, organizationId, {
-        lastMessageAt: new Date(payload.timestamp),
+        lastMessageAt: new Date(timestamp),
         messageCount: (thread.messageCount || 0) + 1,
       });
     }
 
     const messageData: InsertMessage = {
       threadId: thread.id,
-      agentmailMessageId: payload.message_id,
-      fromEmail: payload.from,
-      toEmail: payload.to[0],
-      subject: payload.subject,
-      body: payload.text || payload.html || "",
+      agentmailMessageId: messageId,
+      fromEmail: from,
+      toEmail: to[0],
+      subject: subject,
+      body: text || html || "",
       isOutbound: false,
     };
 
-    const message = await storage.createMessage(messageData);
-    console.log(`Created message: ${message.id} in thread: ${thread.id}`);
+    const newMessage = await storage.createMessage(messageData);
+    console.log(`Created message: ${newMessage.id} in thread: ${thread.id}`);
 
     if (isNewThread) {
       await storage.createActivity({
         organizationId,
         type: "email_received",
-        title: `New email from ${extractNameFromEmail(payload.from)}`,
-        description: payload.subject,
+        title: `New email from ${extractNameFromEmail(from)}`,
+        description: subject,
         threadId: thread.id,
         metadata: {
-          messageId: message.id,
-          from: payload.from,
-          subject: payload.subject,
+          messageId: newMessage.id,
+          from: from,
+          subject: subject,
         },
       });
     }
 
-    const existingCandidate = await storage.getCandidateByEmail(organizationId, payload.from);
+    const existingCandidate = await storage.getCandidateByEmail(organizationId, from);
     const activeJobs = await storage.getJobs(organizationId, true);
 
     const emailContext: EmailContext = {
       thread,
-      latestMessageBody: payload.text || payload.html || "",
+      latestMessageBody: text || html || "",
       organizationId,
       existingCandidate,
       activeJobs,
@@ -140,21 +147,21 @@ export async function processAgentMailWebhook(payload: any): Promise<void> {
 
     if (agentResponse.action === "reply" && agentResponse.responseText) {
       const sendResult = await sendEmailViaAgentMail({
-        inboxId: payload.inbox_id,
-        to: payload.from,
-        subject: `Re: ${payload.subject}`,
+        inboxId: inboxId,
+        to: from,
+        subject: `Re: ${subject}`,
         text: agentResponse.responseText,
-        threadId: payload.thread_id,
-        messageId: payload.message_id,
+        threadId: threadId,
+        messageId: messageId,
       });
 
       if (sendResult.success && sendResult.messageId) {
         await storage.createMessage({
           threadId: thread.id,
           agentmailMessageId: sendResult.messageId,
-          fromEmail: payload.to[0],
-          toEmail: payload.from,
-          subject: `Re: ${payload.subject}`,
+          fromEmail: to[0],
+          toEmail: from,
+          subject: `Re: ${subject}`,
           body: agentResponse.responseText,
           isOutbound: true,
         });
@@ -173,7 +180,7 @@ export async function processAgentMailWebhook(payload: any): Promise<void> {
         await storage.createActivity({
           organizationId,
           type: "email_sent",
-          title: `AI replied to ${extractNameFromEmail(payload.from)}`,
+          title: `AI replied to ${extractNameFromEmail(from)}`,
           description: `Automated response sent`,
           threadId: thread.id,
         });
