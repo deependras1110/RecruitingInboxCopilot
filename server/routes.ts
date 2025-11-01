@@ -91,6 +91,104 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.post("/api/threads/:id/generate-draft", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const organizationId = req.organizationId;
+      const threadId = req.params.id;
+      
+      const thread = await storage.getThread(threadId, organizationId);
+      if (!thread) {
+        return res.status(404).json({ error: "Thread not found" });
+      }
+
+      const messages = await storage.getMessages(threadId, organizationId);
+      const activeJobs = await storage.getJobs(organizationId, true);
+      
+      const candidate = thread.candidateId 
+        ? await storage.getCandidate(thread.candidateId, organizationId) 
+        : undefined;
+
+      const { generateEmailDraft } = await import("./agentmail");
+      const draft = await generateEmailDraft({
+        thread,
+        messages,
+        candidate,
+        activeJobs,
+      });
+
+      res.json({ draft });
+    } catch (error) {
+      console.error("Error generating email draft:", error);
+      res.status(500).json({ error: "Failed to generate draft" });
+    }
+  });
+
+  app.post("/api/threads/:id/send-email", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const organizationId = req.organizationId;
+      const threadId = req.params.id;
+      
+      const { subject, body } = req.body;
+      if (!subject || !body) {
+        return res.status(400).json({ error: "Subject and body are required" });
+      }
+
+      const thread = await storage.getThread(threadId, organizationId);
+      if (!thread) {
+        return res.status(404).json({ error: "Thread not found" });
+      }
+
+      const inboxes = await storage.getInboxes(organizationId);
+      const inbox = inboxes.find(i => i.isActive && i.agentmailInboxId);
+      if (!inbox || !inbox.agentmailInboxId) {
+        return res.status(404).json({ error: "No active inbox found" });
+      }
+
+      const { sendEmailViaAgentMail } = await import("./agentmail");
+      const result = await sendEmailViaAgentMail({
+        inboxId: inbox.agentmailInboxId,
+        to: thread.fromEmail,
+        subject,
+        text: body,
+        threadId: thread.agentmailThreadId || undefined,
+      });
+
+      if (!result.success) {
+        return res.status(500).json({ error: result.error || "Failed to send email" });
+      }
+
+      if (result.messageId) {
+        await storage.createMessage({
+          threadId: thread.id,
+          agentmailMessageId: result.messageId,
+          fromEmail: inbox.email,
+          toEmail: thread.fromEmail,
+          subject,
+          body,
+          isOutbound: true,
+        });
+
+        await storage.updateThread(threadId, organizationId, {
+          lastMessageAt: new Date(),
+          messageCount: thread.messageCount + 1,
+        });
+
+        await storage.createActivity({
+          organizationId,
+          type: "email_sent",
+          title: `Manual reply sent to ${thread.fromName || thread.fromEmail}`,
+          description: `Subject: ${subject}`,
+          threadId: thread.id,
+        });
+      }
+
+      res.json({ success: true, messageId: result.messageId });
+    } catch (error) {
+      console.error("Error sending email:", error);
+      res.status(500).json({ error: "Failed to send email" });
+    }
+  });
+
   app.get("/api/candidates", isAuthenticated, async (req: any, res: Response) => {
     try {
       const organizationId = req.organizationId;

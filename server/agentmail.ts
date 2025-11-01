@@ -408,3 +408,55 @@ export async function sendEmailViaAgentMail(params: {
     };
   }
 }
+
+export async function generateEmailDraft(params: {
+  thread: any;
+  messages: any[];
+  candidate?: any;
+  activeJobs: any[];
+}): Promise<string> {
+  const { thread, messages, candidate, activeJobs } = params;
+  
+  const conversationHistory = messages
+    .map(m => `${m.isOutbound ? 'You' : thread.fromName || thread.fromEmail}: ${m.body}`)
+    .join('\n\n');
+
+  const candidateInfo = candidate 
+    ? `\n\nCandidate Information:\n- Name: ${candidate.name}\n- Email: ${candidate.email}\n- Score: ${candidate.score}/100\n- Status: ${candidate.status}\n- Notes: ${candidate.notes || 'None'}`
+    : '';
+
+  const jobsInfo = activeJobs.length > 0
+    ? `\n\nActive Jobs:\n${activeJobs.map(j => `- ${j.title} (${j.location})`).join('\n')}`
+    : '';
+
+  const systemPrompt = `You are a professional recruiter assistant. Generate a helpful, professional email response based on the conversation history and context provided.
+
+Thread Subject: ${thread.subject}
+From: ${thread.fromName || thread.fromEmail}
+Labels: ${thread.labels?.join(', ') || 'None'}${candidateInfo}${jobsInfo}
+
+Conversation History:
+${conversationHistory}
+
+Generate a professional and helpful email response. Be concise, friendly, and address any questions or concerns raised. Do not include a subject line, signature, or greeting - just the email body.`;
+
+  try {
+    const OpenAI = (await import("openai")).default;
+    const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+
+    const response = await openai.chat.completions.create({
+      model: "gpt-4o-mini",
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: "Generate a draft email response:" }
+      ],
+      temperature: 0.7,
+      max_tokens: 500,
+    });
+
+    return response.choices[0].message.content || "Thank you for your email. We will review your inquiry and get back to you shortly.";
+  } catch (error) {
+    console.error("Error generating email draft:", error);
+    return "Thank you for your email. We appreciate your interest and will respond as soon as possible.";
+  }
+}

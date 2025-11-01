@@ -76,7 +76,13 @@ Preferred communication style: Simple, everyday language.
 - **Candidate Follow-up**: Manages follow-up sequences for candidates
 - **Escalation Handler**: Flags complex cases requiring human review
 
-**Agent Response Structure**: Each agent returns an `AgentResponse` with action type (reply, update_labels, create_candidate, escalate, no_action), response text, label updates, candidate data, and metadata.
+**Agent Response Structure**: Each agent returns an `AgentResponse` with action type (reply, forward, update_labels, create_candidate, escalate, no_action), response text, label updates, candidate data, forwardTo/ccEmails for routing, and metadata.
+
+**Intelligent Routing**: The system automatically routes emails to stakeholders:
+- **Hiring Manager Inquiries**: Automatically forwarded to job's hiringManagerEmail
+- **High-Scoring Candidates** (score > 75): Technical contacts (job's technicalContactEmails) receive notification emails with candidate context
+- **Email Forwarding**: The "forward" action sends emails to specified recipients with original context
+- **CC Functionality**: High-priority candidate applications can CC technical team members
 
 ### AgentMail Integration
 
@@ -95,7 +101,14 @@ Preferred communication style: Simple, everyday language.
 
 **Message Threading**: The application maintains thread state by linking AgentMail thread IDs to internal thread records. When a new message arrives, it either creates a new thread or appends to an existing one.
 
-**Sending Replies**: When agents generate responses, the system sends both `text` and `html` versions via AgentMail's API.
+**Sending Replies**: When agents generate responses, the system sends both `text` and `html` versions via AgentMail's API. Users can also manually send emails through the UI with AI-generated drafts via the `sendEmailViaAgentMail()` function.
+
+**Manual Email Composition**: The application provides a manual email sending feature for threads requiring human review:
+1. Users can click "Compose Reply" on any thread to open an email dialog
+2. AI generates context-aware drafts using `generateEmailDraft()` with thread history, candidate info, and active jobs
+3. Users can edit the draft before sending
+4. Manual sends are tracked in the activity log and message history
+5. Dialog state resets properly when switching threads to prevent sending incorrect responses
 
 **Label System**: Threads use labels to represent workflow state:
 - `unreplied`, `replied`: Response status
@@ -135,6 +148,8 @@ Preferred communication style: Simple, everyday language.
 - `GET /api/threads/:id` - Thread details
 - `GET /api/threads/:id/messages` - Messages in a thread
 - `PATCH /api/threads/:id` - Update thread labels
+- `POST /api/threads/:id/generate-draft` - Generate AI email draft based on thread context
+- `POST /api/threads/:id/send-email` - Manually send email reply via AgentMail
 - `POST /api/candidates` - Create candidate (organizationId injected server-side)
 - `PATCH /api/candidates/:id` - Update candidate
 - `GET /api/candidates` - List candidates

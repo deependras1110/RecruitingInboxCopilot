@@ -6,8 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Search, Filter, Inbox, X, Mail, Clock } from "lucide-react";
+import { ComposeEmailDialog } from "@/components/ComposeEmailDialog";
+import { Search, Filter, Inbox, X, Mail, Clock, Send } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
+import { queryClient } from "@/lib/queryClient";
 import { formatDistanceToNow } from "date-fns";
 import type { Thread, Message } from "@shared/schema";
 
@@ -17,6 +19,7 @@ export default function ThreadsPage() {
   const [selectedLabels, setSelectedLabels] = useState<LabelType[]>([]);
   const [showFilters, setShowFilters] = useState(false);
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
+  const [showComposeDialog, setShowComposeDialog] = useState(false);
 
   const allLabels: LabelType[] = ["unreplied", "replied", "candidate", "vendor", "referral", "hiring_manager", "screened", "needs_human", "followed_up"];
 
@@ -156,7 +159,7 @@ export default function ThreadsPage() {
 
       <Sheet open={!!selectedThreadId} onOpenChange={(open) => !open && setSelectedThreadId(null)}>
         <SheetContent className="w-full sm:max-w-2xl overflow-y-auto" data-testid="thread-detail-sheet">
-          {selectedThread && (
+          {selectedThread && selectedThreadId && (
             <>
               <SheetHeader>
                 <SheetTitle className="text-2xl pr-8" data-testid="text-thread-subject">
@@ -189,6 +192,17 @@ export default function ThreadsPage() {
                   {(selectedThread.labels || []).map((label) => (
                     <LabelChip key={label} label={label as LabelType} />
                   ))}
+                </div>
+
+                <div className="pt-4">
+                  <Button 
+                    onClick={() => setShowComposeDialog(true)} 
+                    className="w-full"
+                    data-testid="button-compose-reply"
+                  >
+                    <Send className="w-4 h-4 mr-2" />
+                    Compose Reply
+                  </Button>
                 </div>
 
                 <div className="border-t pt-4 space-y-4">
@@ -231,6 +245,19 @@ export default function ThreadsPage() {
           )}
         </SheetContent>
       </Sheet>
+
+      {selectedThreadId && selectedThread && (
+        <ComposeEmailDialog
+          open={showComposeDialog}
+          onOpenChange={setShowComposeDialog}
+          threadId={selectedThreadId}
+          defaultSubject={`Re: ${selectedThread.subject}`}
+          onSuccess={() => {
+            queryClient.invalidateQueries({ queryKey: ["/api/threads", selectedThreadId, "messages"] });
+            queryClient.invalidateQueries({ queryKey: ["/api/threads"] });
+          }}
+        />
+      )}
     </div>
   );
 }
