@@ -11,15 +11,17 @@ Preferred communication style: Simple, everyday language.
 The frontend uses React with TypeScript and Vite. UI components are built with shadcn/ui (New York style) based on Radix UI, styled with Tailwind CSS, supporting light/dark modes. TanStack Query manages server state, and Wouter handles client-side routing. Key pages include Dashboard, Threads, Candidates, Jobs, Activity Feed, and Settings for inbox management.
 
 ### Backend
-The backend is built with Node.js and Express.js. It uses Drizzle ORM with Neon PostgreSQL (serverless) for data persistence. The schema includes entities for organizations, users, inboxes, jobs, candidates, threads, messages, and activities, with multi-tenancy enforced by `organizationId`. Session management uses `express-session` with PostgreSQL storage. Authentication is handled by Replit Auth (OIDC), providing automatic organization creation, session-based auth, and tenant isolation through middleware. All API routes require authentication except the public webhook.
+The backend is built with Node.js and Express.js. It uses Drizzle ORM with Neon PostgreSQL (serverless) for data persistence. The schema includes entities for organizations (with optional `vendorPreferences` markdown field), users, inboxes, jobs, candidates, threads, messages, and activities, with multi-tenancy enforced by `organizationId`. Session management uses `express-session` with PostgreSQL storage. Authentication is handled by Replit Auth (OIDC), providing automatic organization creation, session-based auth, and tenant isolation through middleware. All API routes require authentication except the public webhook.
 
-**CRUD Operations**: Full create, read, update, and delete operations are implemented for candidates and jobs with proper foreign key constraint handling. Delete operations first clear dependent references (e.g., `deleteCandidate` nulls `threads.candidateId`, `deleteJob` nulls `candidates.jobId`) before deletion to maintain referential integrity.
+**CRUD Operations**: Full create, read, update, and delete operations are implemented for candidates and jobs with proper foreign key constraint handling. Delete operations first clear dependent references (e.g., `deleteCandidate` nulls `threads.candidateId`, `deleteJob` nulls `candidates.jobId`) before deletion to maintain referential integrity. Inboxes use soft delete (deactivation) to preserve data while hiding them from the UI.
+
+**Vendor Intelligence**: Organizations can store vendor preferences as markdown in the `vendorPreferences` field, accessible via `/api/organization/vendor-preferences` (GET/PATCH). This profile includes current tools, pain points, and vendor categories of interest, enabling intelligent vendor filtering.
 
 ### Multi-Agent Workflow System
 The system employs a classifier-based workflow to route emails to specialized agents (`server/agents/index.ts`). OpenAI is used for email classification (e.g., candidate application, vendor outreach, referral, hiring manager inquiry). Agents include:
 - **Classifier**: Determines email type.
 - **Candidate Application Handler**: Processes applications, extracts data, sends acknowledgments.
-- **Vendor Filter**: Identifies and declines vendor outreach.
+- **Vendor Filter**: Intelligently filters vendor outreach using the organization's vendor preferences profile. Analyzes vendor offerings against stated pain points, current tools, and interests to determine if the vendor should receive an INTERESTED response, REQUEST_INFO for more details, or a polite DECLINE. Adds labels like `vendor_interested`, `vendor_needs_info`, or `vendor_declined` for workflow tracking.
 - **Referral Handler**: Processes employee referrals.
 - **Hiring Manager Handler**: Routes communications, and intelligently auto-creates job postings from requisition requests, providing smart feedback if information is inadequate.
 - **Candidate Follow-up**: Manages follow-up sequences.
