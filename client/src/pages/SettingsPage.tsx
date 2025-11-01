@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -116,6 +116,46 @@ export default function SettingsPage() {
     },
   });
 
+  const { data: vendorPreferencesData, isLoading: isLoadingVendorPreferences } = useQuery<{ vendorPreferences: string }>({
+    queryKey: ["/api/organization/vendor-preferences"],
+  });
+
+  const [vendorPreferencesText, setVendorPreferencesText] = useState("");
+
+  const updateVendorPreferencesMutation = useMutation({
+    mutationFn: async (vendorPreferences: string) => {
+      const response = await fetch("/api/organization/vendor-preferences", {
+        method: "PATCH",
+        body: JSON.stringify({ vendorPreferences }),
+        headers: { "Content-Type": "application/json" },
+      });
+      if (!response.ok) {
+        throw new Error("Failed to update vendor preferences");
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/organization/vendor-preferences"] });
+      toast({
+        title: "Saved!",
+        description: "Company vendor profile has been updated.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Failed to save",
+        description: "Could not update vendor preferences.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  useEffect(() => {
+    if (vendorPreferencesData?.vendorPreferences !== undefined) {
+      setVendorPreferencesText(vendorPreferencesData.vendorPreferences || "");
+    }
+  }, [vendorPreferencesData]);
+
   const handleCreateInbox = () => {
     if (!username || !displayName) {
       toast({
@@ -128,6 +168,10 @@ export default function SettingsPage() {
     createInboxMutation.mutate({ username, domain, displayName });
   };
 
+  const handleSaveVendorPreferences = () => {
+    updateVendorPreferencesMutation.mutate(vendorPreferencesText);
+  };
+
   return (
     <div className="space-y-6">
       <div>
@@ -138,6 +182,7 @@ export default function SettingsPage() {
       <Tabs defaultValue="inboxes" className="w-full">
         <TabsList>
           <TabsTrigger value="inboxes" data-testid="tab-inboxes">Inboxes</TabsTrigger>
+          <TabsTrigger value="company-profile" data-testid="tab-company-profile">Company Profile</TabsTrigger>
           <TabsTrigger value="agents" data-testid="tab-agents">Agents</TabsTrigger>
           <TabsTrigger value="templates" data-testid="tab-templates">Templates</TabsTrigger>
           <TabsTrigger value="account" data-testid="tab-account">Account</TabsTrigger>
@@ -399,6 +444,68 @@ export default function SettingsPage() {
             </div>
 
             <Button data-testid="button-save-templates">Save Templates</Button>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="company-profile" className="space-y-6">
+          <div>
+            <h2 className="text-xl font-semibold mb-1">Company Profile for Vendor Intelligence</h2>
+            <p className="text-sm text-muted-foreground">
+              Define your company's vendor preferences to help AI agents make intelligent decisions about vendor outreach
+            </p>
+          </div>
+
+          <Card className="p-6 space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="vendor-preferences">Vendor Profile (Markdown)</Label>
+              <p className="text-sm text-muted-foreground">
+                Describe your current tools, pain points, and what you're open to exploring. 
+                AI agents will use this to intelligently respond to vendor emails.
+              </p>
+              <Textarea
+                id="vendor-preferences"
+                rows={20}
+                className="mt-2 font-mono text-sm"
+                value={vendorPreferencesText}
+                onChange={(e) => setVendorPreferencesText(e.target.value)}
+                placeholder={`# Current Tools & Stack
+- **ATS:** Greenhouse
+- **CRM:** Salesforce
+- **Email:** Gmail
+
+# Pain Points
+- Manual candidate screening takes too much time
+- Difficult to track candidate pipeline
+- Need better analytics on recruiting funnel
+
+# What We're Open To
+- AI-powered screening tools
+- Better candidate engagement platforms
+- Analytics and reporting solutions
+
+# Not Interested In
+- Another job board
+- Generic recruiting agencies
+- Cold outreach from staffing firms`}
+                data-testid="textarea-vendor-preferences"
+                disabled={isLoadingVendorPreferences}
+              />
+            </div>
+
+            <Button 
+              onClick={handleSaveVendorPreferences}
+              disabled={updateVendorPreferencesMutation.isPending}
+              data-testid="button-save-vendor-preferences"
+            >
+              {updateVendorPreferencesMutation.isPending ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                "Save Company Profile"
+              )}
+            </Button>
           </Card>
         </TabsContent>
 
