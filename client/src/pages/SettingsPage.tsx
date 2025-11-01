@@ -14,7 +14,6 @@ import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import type { Inbox as InboxType } from "@shared/schema";
 
-const ORGANIZATION_ID = "621ee8a7-f075-45fb-8105-3daedf180787";
 
 export default function SettingsPage() {
   const { toast } = useToast();
@@ -29,7 +28,6 @@ export default function SettingsPage() {
     queryKey: ["/api/inboxes"],
     queryFn: async () => {
       const response = await fetch("/api/inboxes", {
-        headers: { "X-Organization-Id": ORGANIZATION_ID }
       });
       if (!response.ok) {
         throw new Error(`Failed to fetch inboxes: ${response.statusText}`);
@@ -44,7 +42,6 @@ export default function SettingsPage() {
         method: "POST",
         headers: { 
           "Content-Type": "application/json",
-          "X-Organization-Id": ORGANIZATION_ID 
         },
         body: JSON.stringify(data),
       });
@@ -79,7 +76,6 @@ export default function SettingsPage() {
         method: "PATCH",
         headers: { 
           "Content-Type": "application/json",
-          "X-Organization-Id": ORGANIZATION_ID 
         },
         body: JSON.stringify(data),
       });
@@ -102,7 +98,6 @@ export default function SettingsPage() {
       const response = await fetch(`/api/inboxes/${id}`, {
         method: "DELETE",
         headers: { 
-          "X-Organization-Id": ORGANIZATION_ID 
         },
       });
       if (!response.ok) {

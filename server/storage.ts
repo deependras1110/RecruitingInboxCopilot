@@ -1,7 +1,7 @@
 import { db } from "./db";
 import {
   type Organization, type InsertOrganization,
-  type User, type InsertUser,
+  type User, type InsertUser, type UpsertUser,
   type Inbox, type InsertInbox,
   type Job, type InsertJob,
   type Candidate, type InsertCandidate,
@@ -20,6 +20,7 @@ export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
   getUserByEmail(email: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
+  upsertUser(user: UpsertUser): Promise<User>;
   
   getInboxes(organizationId: string): Promise<Inbox[]>;
   getInbox(id: string, organizationId: string): Promise<Inbox | undefined>;
@@ -75,6 +76,21 @@ export class DbStorage implements IStorage {
   async createUser(user: InsertUser): Promise<User> {
     const [created] = await db.insert(users).values(user).returning();
     return created;
+  }
+
+  async upsertUser(userData: UpsertUser): Promise<User> {
+    const [user] = await db
+      .insert(users)
+      .values(userData)
+      .onConflictDoUpdate({
+        target: users.id,
+        set: {
+          ...userData,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    return user;
   }
 
   async getInboxes(organizationId: string): Promise<Inbox[]> {

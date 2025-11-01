@@ -13,7 +13,6 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import type { Candidate } from "@shared/schema";
 
-const ORGANIZATION_ID = "621ee8a7-f075-45fb-8105-3daedf180787";
 
 export default function CandidatesPage() {
   const [searchQuery, setSearchQuery] = useState("");
@@ -23,7 +22,6 @@ export default function CandidatesPage() {
     queryKey: ["/api/candidates"],
     queryFn: async () => {
       const response = await fetch("/api/candidates", {
-        headers: { "X-Organization-Id": ORGANIZATION_ID }
       });
       return response.json();
     }

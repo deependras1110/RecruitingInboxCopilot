@@ -6,14 +6,12 @@ import { Plus, MapPin, Briefcase, Users } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import type { Job } from "@shared/schema";
 
-const ORGANIZATION_ID = "621ee8a7-f075-45fb-8105-3daedf180787";
 
 export default function JobDescriptionsPage() {
   const { data: jobs = [], isLoading } = useQuery<Job[]>({
     queryKey: ["/api/jobs"],
     queryFn: async () => {
       const response = await fetch("/api/jobs", {
-        headers: { "X-Organization-Id": ORGANIZATION_ID }
       });
       return response.json();
     }

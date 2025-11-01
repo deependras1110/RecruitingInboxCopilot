@@ -23,7 +23,7 @@ export const organizations = pgTable("organizations", {
 // User storage table compatible with Replit Auth + multi-tenancy
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  organizationId: varchar("organization_id").references(() => organizations.id),
+  organizationId: varchar("organization_id").notNull().references(() => organizations.id),
   email: varchar("email").unique(),
   firstName: varchar("first_name"),
   lastName: varchar("last_name"),

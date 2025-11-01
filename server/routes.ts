@@ -12,12 +12,27 @@ import {
 import { fromZodError } from "zod-validation-error";
 import { z } from "zod";
 import { processAgentMailWebhook, createInboxViaAgentMail } from "./agentmail";
+import { setupAuth, isAuthenticated } from "./replitAuth";
 
 export async function registerRoutes(app: Express): Promise<Server> {
-  
-  app.get("/api/threads", async (req: Request, res: Response) => {
+  // Setup Replit Auth
+  await setupAuth(app);
+
+  // Auth routes
+  app.get('/api/auth/user', isAuthenticated, async (req: any, res) => {
     try {
-      const organizationId = req.headers["x-organization-id"] as string || "demo-org";
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      res.json(user);
+    } catch (error) {
+      console.error("Error fetching user:", error);
+      res.status(500).json({ message: "Failed to fetch user" });
+    }
+  });
+  
+  app.get("/api/threads", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const organizationId = req.organizationId;
       
       const labels = req.query.labels ? (req.query.labels as string).split(",") as LabelType[] : undefined;
       const search = req.query.search as string | undefined;
@@ -30,9 +45,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/threads/:id", async (req: Request, res: Response) => {
+  app.get("/api/threads/:id", isAuthenticated, async (req: any, res: Response) => {
     try {
-      const organizationId = req.headers["x-organization-id"] as string || "demo-org";
+      const organizationId = req.organizationId;
       const thread = await storage.getThread(req.params.id, organizationId);
       if (!thread) {
         return res.status(404).json({ error: "Thread not found" });
@@ -44,9 +59,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/threads/:id/messages", async (req: Request, res: Response) => {
+  app.get("/api/threads/:id/messages", isAuthenticated, async (req: any, res: Response) => {
     try {
-      const organizationId = req.headers["x-organization-id"] as string || "demo-org";
+      const organizationId = req.organizationId;
       const messages = await storage.getMessages(req.params.id, organizationId);
       res.json(messages);
     } catch (error) {
@@ -55,9 +70,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.patch("/api/threads/:id", async (req: Request, res: Response) => {
+  app.patch("/api/threads/:id", isAuthenticated, async (req: any, res: Response) => {
     try {
-      const organizationId = req.headers["x-organization-id"] as string || "demo-org";
+      const organizationId = req.organizationId;
       
       const updateSchema = insertThreadSchema.partial();
       const validationResult = updateSchema.safeParse(req.body);
@@ -76,9 +91,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/candidates", async (req: Request, res: Response) => {
+  app.get("/api/candidates", isAuthenticated, async (req: any, res: Response) => {
     try {
-      const organizationId = req.headers["x-organization-id"] as string || "demo-org";
+      const organizationId = req.organizationId;
       const jobId = req.query.jobId as string | undefined;
       const status = req.query.status as string | undefined;
       
@@ -90,9 +105,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/candidates/:id", async (req: Request, res: Response) => {
+  app.get("/api/candidates/:id", isAuthenticated, async (req: any, res: Response) => {
     try {
-      const organizationId = req.headers["x-organization-id"] as string || "demo-org";
+      const organizationId = req.organizationId;
       const candidate = await storage.getCandidate(req.params.id, organizationId);
       if (!candidate) {
         return res.status(404).json({ error: "Candidate not found" });
@@ -104,7 +119,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/candidates", async (req: Request, res: Response) => {
+  app.post("/api/candidates", isAuthenticated, async (req: any, res: Response) => {
     try {
       const validationResult = insertCandidateSchema.safeParse(req.body);
       if (!validationResult.success) {
@@ -119,9 +134,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.patch("/api/candidates/:id", async (req: Request, res: Response) => {
+  app.patch("/api/candidates/:id", isAuthenticated, async (req: any, res: Response) => {
     try {
-      const organizationId = req.headers["x-organization-id"] as string || "demo-org";
+      const organizationId = req.organizationId;
       
       const updateSchema = insertCandidateSchema.partial();
       const validationResult = updateSchema.safeParse(req.body);
@@ -140,9 +155,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/jobs", async (req: Request, res: Response) => {
+  app.get("/api/jobs", isAuthenticated, async (req: any, res: Response) => {
     try {
-      const organizationId = req.headers["x-organization-id"] as string || "demo-org";
+      const organizationId = req.organizationId;
       const activeOnly = req.query.activeOnly === "true";
       
       const jobs = await storage.getJobs(organizationId, activeOnly);
@@ -153,9 +168,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/jobs/:id", async (req: Request, res: Response) => {
+  app.get("/api/jobs/:id", isAuthenticated, async (req: any, res: Response) => {
     try {
-      const organizationId = req.headers["x-organization-id"] as string || "demo-org";
+      const organizationId = req.organizationId;
       const job = await storage.getJob(req.params.id, organizationId);
       if (!job) {
         return res.status(404).json({ error: "Job not found" });
@@ -167,7 +182,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/jobs", async (req: Request, res: Response) => {
+  app.post("/api/jobs", isAuthenticated, async (req: any, res: Response) => {
     try {
       const validationResult = insertJobSchema.safeParse(req.body);
       if (!validationResult.success) {
@@ -182,9 +197,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.patch("/api/jobs/:id", async (req: Request, res: Response) => {
+  app.patch("/api/jobs/:id", isAuthenticated, async (req: any, res: Response) => {
     try {
-      const organizationId = req.headers["x-organization-id"] as string || "demo-org";
+      const organizationId = req.organizationId;
       
       const updateSchema = insertJobSchema.partial();
       const validationResult = updateSchema.safeParse(req.body);
@@ -203,9 +218,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/activities", async (req: Request, res: Response) => {
+  app.get("/api/activities", isAuthenticated, async (req: any, res: Response) => {
     try {
-      const organizationId = req.headers["x-organization-id"] as string || "demo-org";
+      const organizationId = req.organizationId;
       const limit = req.query.limit ? parseInt(req.query.limit as string) : 50;
       
       const activities = await storage.getActivities(organizationId, limit);
@@ -216,9 +231,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/inboxes", async (req: Request, res: Response) => {
+  app.get("/api/inboxes", isAuthenticated, async (req: any, res: Response) => {
     try {
-      const organizationId = req.headers["x-organization-id"] as string || "demo-org";
+      const organizationId = req.organizationId;
       const inboxes = await storage.getInboxes(organizationId);
       res.json(inboxes);
     } catch (error) {
@@ -227,9 +242,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/inboxes", async (req: Request, res: Response) => {
+  app.post("/api/inboxes", isAuthenticated, async (req: any, res: Response) => {
     try {
-      const organizationId = req.headers["x-organization-id"] as string || "demo-org";
+      const organizationId = req.organizationId;
       
       const createInboxSchema = z.object({
         username: z.string().min(1),
@@ -289,9 +304,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.patch("/api/inboxes/:id", async (req: Request, res: Response) => {
+  app.patch("/api/inboxes/:id", isAuthenticated, async (req: any, res: Response) => {
     try {
-      const organizationId = req.headers["x-organization-id"] as string || "demo-org";
+      const organizationId = req.organizationId;
       
       const updateSchema = z.object({
         status: z.enum(["active", "inactive", "deactivated"]).optional(),
@@ -330,9 +345,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.delete("/api/inboxes/:id", async (req: Request, res: Response) => {
+  app.delete("/api/inboxes/:id", isAuthenticated, async (req: any, res: Response) => {
     try {
-      const organizationId = req.headers["x-organization-id"] as string || "demo-org";
+      const organizationId = req.organizationId;
       
       const updated = await storage.updateInbox(req.params.id, organizationId, {
         status: "deactivated",
@@ -358,9 +373,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/stats", async (req: Request, res: Response) => {
+  app.get("/api/stats", isAuthenticated, async (req: any, res: Response) => {
     try {
-      const organizationId = req.headers["x-organization-id"] as string || "demo-org";
+      const organizationId = req.organizationId;
       
       const [allThreads, allCandidates, activeJobs] = await Promise.all([
         storage.getThreads(organizationId),
@@ -388,7 +403,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/webhooks/agentmail", async (req: Request, res: Response) => {
+  app.post("/webhooks/agentmail", async (req: any, res: Response) => {
     res.status(200).json({ received: true });
     
     setImmediate(async () => {

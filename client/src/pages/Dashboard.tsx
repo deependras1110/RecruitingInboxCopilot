@@ -15,14 +15,12 @@ interface Stats {
   totalCandidates: number;
 }
 
-const ORGANIZATION_ID = "621ee8a7-f075-45fb-8105-3daedf180787";
 
 export default function Dashboard() {
   const { data: stats, isLoading: loadingStats } = useQuery<Stats>({
     queryKey: ["/api/stats"],
     queryFn: async () => {
       const response = await fetch("/api/stats", {
-        headers: { "X-Organization-Id": ORGANIZATION_ID }
       });
       return response.json();
     }
@@ -32,7 +30,6 @@ export default function Dashboard() {
     queryKey: ["/api/activities"],
     queryFn: async () => {
       const response = await fetch("/api/activities?limit=5", {
-        headers: { "X-Organization-Id": ORGANIZATION_ID }
       });
       return response.json();
     }

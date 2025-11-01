@@ -5,14 +5,12 @@ import EmptyState from "@/components/EmptyState";
 import { useQuery } from "@tanstack/react-query";
 import type { Activity } from "@shared/schema";
 
-const ORGANIZATION_ID = "621ee8a7-f075-45fb-8105-3daedf180787";
 
 export default function ActivityFeedPage() {
   const { data: activities = [], isLoading } = useQuery<Activity[]>({
     queryKey: ["/api/activities"],
     queryFn: async () => {
       const response = await fetch("/api/activities?limit=100", {
-        headers: { "X-Organization-Id": ORGANIZATION_ID }
       });
       return response.json();
     }
