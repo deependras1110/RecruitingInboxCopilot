@@ -30,7 +30,7 @@ Preferred communication style: Simple, everyday language.
 - **Candidates**: Candidate profile browsing with search and sorting
 - **Jobs**: Job description management
 - **Activity Feed**: Complete audit log of agent actions
-- **Settings**: AgentMail inbox configuration and agent settings
+- **Settings**: Self-serve inbox management with AgentMail integration - users can create, activate, deactivate, and manage email inboxes directly within the app
 
 ### Backend Architecture
 
@@ -41,7 +41,7 @@ Preferred communication style: Simple, everyday language.
 **Database Schema**:
 - **organizations**: Multi-tenant organization entities
 - **users**: User accounts with org association and roles
-- **inboxes**: AgentMail inbox configurations (email, name, agentmail_inbox_id, active status)
+- **inboxes**: AgentMail inbox configurations with lifecycle management (email, name, domain, agentmailUsername, agentmailInboxId, webhookSecret, status, isActive, ownerUserId, activatedAt, deactivatedAt)
 - **jobs**: Job descriptions with requirements, location, and active status
 - **candidates**: Candidate profiles with extracted data (email, name, phone, linkedin, github, skills, score, status)
 - **threads**: Email threads with labels and AgentMail thread IDs
@@ -72,6 +72,13 @@ Preferred communication style: Simple, everyday language.
 ### AgentMail Integration
 
 **Client**: Uses the `agentmail` npm package (AgentMailClient) to interact with the AgentMail API.
+
+**Self-Serve Inbox Creation**: The application provides programmatic inbox creation through `createInboxViaAgentMail()` in `server/agentmail.ts`. When users create an inbox via the Settings page:
+1. Backend calls AgentMail SDK to create a new inbox
+2. Configures webhook pointing to `/webhooks/agentmail` endpoint
+3. Stores inbox details (ID, webhook secret, domain, username) in database
+4. Returns complete inbox configuration to frontend
+5. Supports dev mode with mocked responses when AGENTMAIL_API_KEY is unavailable
 
 **Webhook Processing**: The `/webhooks/agentmail` endpoint receives `message_received` events from AgentMail. The webhook handler (`processAgentMailWebhook` in `server/agentmail.ts`) acknowledges immediately with 200 and processes messages asynchronously.
 
@@ -105,6 +112,10 @@ Preferred communication style: Simple, everyday language.
 **RESTful Endpoints**: All API routes are prefixed with `/api` and accept an `X-Organization-Id` header for tenant isolation.
 
 **Key Routes**:
+- `GET /api/inboxes` - List organization inboxes
+- `POST /api/inboxes` - Create new inbox via AgentMail SDK with automatic webhook setup
+- `PATCH /api/inboxes/:id` - Update inbox status (activate/deactivate)
+- `DELETE /api/inboxes/:id` - Soft-delete inbox by setting status to 'deleted'
 - `GET /api/threads` - List threads with optional label and search filtering
 - `GET /api/threads/:id` - Thread details
 - `GET /api/threads/:id/messages` - Messages in a thread
