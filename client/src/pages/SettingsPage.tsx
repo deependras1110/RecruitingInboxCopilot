@@ -24,7 +24,7 @@ export default function SettingsPage() {
   const [domain, setDomain] = useState("agentmail.to");
   const [displayName, setDisplayName] = useState("");
 
-  const { data: inboxes = [], isLoading } = useQuery<InboxType[]>({
+  const { data: allInboxes = [], isLoading } = useQuery<InboxType[]>({
     queryKey: ["/api/inboxes"],
     queryFn: async () => {
       const response = await fetch("/api/inboxes", {
@@ -35,6 +35,8 @@ export default function SettingsPage() {
       return response.json();
     }
   });
+
+  const inboxes = allInboxes.filter(inbox => inbox.isActive && inbox.status !== "deactivated");
 
   const createInboxMutation = useMutation({
     mutationFn: async (data: { username: string; domain: string; displayName: string }) => {
