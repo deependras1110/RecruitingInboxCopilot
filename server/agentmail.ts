@@ -25,13 +25,21 @@ interface AgentMailWebhookPayload {
   headers?: Record<string, string>;
 }
 
-export async function processAgentMailWebhook(payload: AgentMailWebhookPayload): Promise<void> {
+export async function processAgentMailWebhook(payload: any): Promise<void> {
   try {
-    console.log(`Processing AgentMail webhook: ${payload.type} from ${payload.from}`);
+    console.log(`[Webhook] Received payload:`, JSON.stringify(payload, null, 2));
+    
+    // AgentMail uses different field names - normalize them
+    const inboxId = payload.inbox_id || payload.inboxId || payload.to?.[0]?.split('@')[1];
+    const from = payload.from || payload.sender || payload.fromEmail;
+    const messageType = payload.type || payload.event || payload.eventType;
+    
+    console.log(`Processing AgentMail webhook: ${messageType} from ${from}`);
 
-    const inbox = await storage.getInboxByAgentMailId(payload.inbox_id);
+    const inbox = await storage.getInboxByAgentMailId(inboxId);
     if (!inbox) {
-      console.error(`Inbox not found for AgentMail ID: ${payload.inbox_id}`);
+      console.error(`Inbox not found for AgentMail ID: ${inboxId}`);
+      console.error(`Available inbox IDs in database:`, await storage.getInboxes(payload.organizationId || ""));
       return;
     }
 
