@@ -21,10 +21,17 @@ export const users = pgTable("users", {
 export const inboxes = pgTable("inboxes", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   organizationId: varchar("organization_id").notNull().references(() => organizations.id),
+  ownerUserId: varchar("owner_user_id").references(() => users.id),
   email: text("email").notNull().unique(),
   name: text("name").notNull(),
   agentmailInboxId: text("agentmail_inbox_id"),
+  agentmailUsername: text("agentmail_username"),
+  domain: text("domain"),
+  status: text("status").notNull().default("active"),
+  webhookSecret: text("webhook_secret"),
   isActive: boolean("is_active").default(true).notNull(),
+  activatedAt: timestamp("activated_at"),
+  deactivatedAt: timestamp("deactivated_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

@@ -220,6 +220,63 @@ const agentMailClient = process.env.AGENTMAIL_API_KEY
   ? new AgentMailClient({ apiKey: process.env.AGENTMAIL_API_KEY })
   : null;
 
+export async function createInboxViaAgentMail(params: {
+  username: string;
+  domain: string;
+  displayName: string;
+  webhookUrl?: string;
+}): Promise<{ success: boolean; inboxId?: string; email?: string; error?: string }> {
+  try {
+    console.log(`[AgentMail] Creating inbox ${params.username}@${params.domain}`);
+    
+    if (!agentMailClient) {
+      console.warn("[AgentMail] No API key configured - inbox creation mocked (dev mode)");
+      const mockInboxId = `mock_inbox_${Date.now()}`;
+      return { 
+        success: true, 
+        inboxId: mockInboxId,
+        email: `${params.username}@${params.domain}`
+      };
+    }
+
+    const result: any = await agentMailClient.inboxes.create({
+      username: params.username,
+      domain: params.domain,
+      displayName: params.displayName,
+    });
+
+    const inboxId = result.inboxId || result.inbox_id || result.id;
+    const email = result.email || result.address || `${params.username}@${params.domain}`;
+    
+    console.log(`[AgentMail] Inbox created successfully. ID: ${inboxId}, Email: ${email}`);
+
+    if (params.webhookUrl && inboxId) {
+      try {
+        const webhookResult: any = await (agentMailClient as any).webhooks?.create({
+          inboxId: inboxId,
+          url: params.webhookUrl,
+          events: ["message_received"],
+        });
+        console.log(`[AgentMail] Webhook configured for inbox ${inboxId}`);
+      } catch (webhookError) {
+        console.warn("[AgentMail] Could not set up webhook (will need manual configuration):", webhookError);
+      }
+    }
+
+    return {
+      success: true,
+      inboxId: inboxId,
+      email: email,
+    };
+  } catch (error) {
+    console.error("[AgentMail] Error creating inbox:", error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Unknown error",
+    };
+  }
+}
+
 export async function sendEmailViaAgentMail(params: {
   inboxId: string;
   to: string;

@@ -11,7 +11,7 @@ import {
 } from "@shared/schema";
 import { fromZodError } from "zod-validation-error";
 import { z } from "zod";
-import { processAgentMailWebhook } from "./agentmail";
+import { processAgentMailWebhook, createInboxViaAgentMail } from "./agentmail";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   
@@ -229,16 +229,132 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/inboxes", async (req: Request, res: Response) => {
     try {
-      const validationResult = insertInboxSchema.safeParse(req.body);
+      const organizationId = req.headers["x-organization-id"] as string || "demo-org";
+      
+      const createInboxSchema = z.object({
+        username: z.string().min(1),
+        domain: z.string().min(1),
+        displayName: z.string().min(1),
+        ownerUserId: z.string().optional(),
+      });
+      
+      const validationResult = createInboxSchema.safeParse(req.body);
       if (!validationResult.success) {
         return res.status(400).json({ error: fromZodError(validationResult.error).message });
       }
       
-      const inbox = await storage.createInbox(validationResult.data);
+      const { username, domain, displayName, ownerUserId } = validationResult.data;
+      const email = `${username}@${domain}`;
+      
+      const webhookUrl = `${req.protocol}://${req.get('host')}/webhooks/agentmail`;
+      
+      const agentMailResult = await createInboxViaAgentMail({
+        username,
+        domain,
+        displayName,
+        webhookUrl,
+      });
+      
+      if (!agentMailResult.success) {
+        return res.status(500).json({ 
+          error: "Failed to create inbox via AgentMail",
+          details: agentMailResult.error 
+        });
+      }
+      
+      const inbox = await storage.createInbox({
+        organizationId,
+        ownerUserId,
+        email: agentMailResult.email || email,
+        name: displayName,
+        agentmailInboxId: agentMailResult.inboxId,
+        agentmailUsername: username,
+        domain,
+        status: "active",
+        isActive: true,
+        activatedAt: new Date(),
+      });
+      
+      await storage.createActivity({
+        organizationId,
+        type: "inbox_created",
+        title: `Inbox created: ${inbox.email}`,
+        description: `New AgentMail inbox activated by user`,
+      });
+      
       res.status(201).json(inbox);
     } catch (error) {
       console.error("Error creating inbox:", error);
       res.status(500).json({ error: "Failed to create inbox" });
+    }
+  });
+
+  app.patch("/api/inboxes/:id", async (req: Request, res: Response) => {
+    try {
+      const organizationId = req.headers["x-organization-id"] as string || "demo-org";
+      
+      const updateSchema = z.object({
+        status: z.enum(["active", "inactive", "deactivated"]).optional(),
+        name: z.string().optional(),
+        isActive: z.boolean().optional(),
+      });
+      
+      const validationResult = updateSchema.safeParse(req.body);
+      if (!validationResult.success) {
+        return res.status(400).json({ error: fromZodError(validationResult.error).message });
+      }
+      
+      const updates: any = { ...validationResult.data };
+      
+      if (validationResult.data.status === "deactivated") {
+        updates.isActive = false;
+        updates.deactivatedAt = new Date();
+      }
+      
+      const updated = await storage.updateInbox(req.params.id, organizationId, updates);
+      if (!updated) {
+        return res.status(404).json({ error: "Inbox not found" });
+      }
+      
+      await storage.createActivity({
+        organizationId,
+        type: "inbox_updated",
+        title: `Inbox updated: ${updated.email}`,
+        description: validationResult.data.status ? `Status changed to ${validationResult.data.status}` : "Inbox settings updated",
+      });
+      
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating inbox:", error);
+      res.status(500).json({ error: "Failed to update inbox" });
+    }
+  });
+
+  app.delete("/api/inboxes/:id", async (req: Request, res: Response) => {
+    try {
+      const organizationId = req.headers["x-organization-id"] as string || "demo-org";
+      
+      const updated = await storage.updateInbox(req.params.id, organizationId, {
+        status: "deactivated",
+        isActive: false,
+        deactivatedAt: new Date(),
+      });
+      
+      if (!updated) {
+        return res.status(404).json({ error: "Inbox not found" });
+      }
+      
+      await storage.createActivity({
+        organizationId,
+        type: "inbox_deactivated",
+        title: `Inbox deactivated: ${updated.email}`,
+        description: "Inbox has been deactivated and will no longer receive emails",
+      });
+      
+      res.json({ success: true, message: "Inbox deactivated successfully" });
+    } catch (error) {
+      console.error("Error deactivating inbox:", error);
+      res.status(500).json({ error: "Failed to deactivate inbox" });
     }
   });
 

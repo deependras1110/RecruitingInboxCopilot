@@ -6,16 +6,130 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
-import { Inbox, Plus, Trash2 } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Inbox, Plus, Trash2, Loader2 } from "lucide-react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import type { Inbox as InboxType } from "@shared/schema";
+
+const ORGANIZATION_ID = "621ee8a7-f075-45fb-8105-3daedf180787";
 
 export default function SettingsPage() {
+  const { toast } = useToast();
   const [apiKey, setApiKey] = useState("");
   const [followUpDelay, setFollowUpDelay] = useState("48");
+  const [showCreateDialog, setShowCreateDialog] = useState(false);
+  const [username, setUsername] = useState("");
+  const [domain, setDomain] = useState("agentmail.to");
+  const [displayName, setDisplayName] = useState("");
 
-  const mockInboxes = [
-    { id: "1", name: "Main Recruiting", email: "jobs@company.agentmail.to", active: true },
-    { id: "2", name: "General Inquiries", email: "info@company.agentmail.to", active: true },
-  ];
+  const { data: inboxes = [], isLoading } = useQuery<InboxType[]>({
+    queryKey: ["/api/inboxes"],
+    queryFn: async () => {
+      const response = await fetch("/api/inboxes", {
+        headers: { "X-Organization-Id": ORGANIZATION_ID }
+      });
+      if (!response.ok) {
+        throw new Error(`Failed to fetch inboxes: ${response.statusText}`);
+      }
+      return response.json();
+    }
+  });
+
+  const createInboxMutation = useMutation({
+    mutationFn: async (data: { username: string; domain: string; displayName: string }) => {
+      const response = await fetch("/api/inboxes", {
+        method: "POST",
+        headers: { 
+          "Content-Type": "application/json",
+          "X-Organization-Id": ORGANIZATION_ID 
+        },
+        body: JSON.stringify(data),
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || "Failed to create inbox");
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/inboxes"] });
+      setShowCreateDialog(false);
+      setUsername("");
+      setDisplayName("");
+      toast({
+        title: "Inbox created!",
+        description: "Your new AgentMail inbox is ready to receive emails.",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Failed to create inbox",
+        description: error.message || "An error occurred while creating the inbox.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const updateInboxMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: string; data: { isActive: boolean; status: string } }) => {
+      const response = await fetch(`/api/inboxes/${id}`, {
+        method: "PATCH",
+        headers: { 
+          "Content-Type": "application/json",
+          "X-Organization-Id": ORGANIZATION_ID 
+        },
+        body: JSON.stringify(data),
+      });
+      if (!response.ok) {
+        throw new Error("Failed to update inbox");
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/inboxes"] });
+      toast({
+        title: "Inbox updated",
+        description: "Inbox status has been updated.",
+      });
+    },
+  });
+
+  const deleteInboxMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const response = await fetch(`/api/inboxes/${id}`, {
+        method: "DELETE",
+        headers: { 
+          "X-Organization-Id": ORGANIZATION_ID 
+        },
+      });
+      if (!response.ok) {
+        throw new Error("Failed to deactivate inbox");
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/inboxes"] });
+      toast({
+        title: "Inbox deactivated",
+        description: "The inbox has been deactivated and will no longer receive emails.",
+      });
+    },
+  });
+
+  const handleCreateInbox = () => {
+    if (!username || !displayName) {
+      toast({
+        title: "Missing information",
+        description: "Please fill in all fields.",
+        variant: "destructive",
+      });
+      return;
+    }
+    createInboxMutation.mutate({ username, domain, displayName });
+  };
 
   return (
     <div className="space-y-6">
@@ -38,36 +152,145 @@ export default function SettingsPage() {
               <h2 className="text-xl font-semibold mb-1">Connected Inboxes</h2>
               <p className="text-sm text-muted-foreground">Manage your AgentMail inboxes</p>
             </div>
-            <Button data-testid="button-create-inbox">
-              <Plus className="w-4 h-4 mr-2" />
-              Create Inbox
-            </Button>
+            <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
+              <DialogTrigger asChild>
+                <Button data-testid="button-create-inbox">
+                  <Plus className="w-4 h-4 mr-2" />
+                  Create Inbox
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Create New Inbox</DialogTitle>
+                  <DialogDescription>
+                    Create a new AgentMail inbox to start receiving and processing candidate emails automatically.
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="space-y-4">
+                  <div>
+                    <Label htmlFor="display-name">Display Name</Label>
+                    <Input
+                      id="display-name"
+                      placeholder="e.g., Recruiting Team"
+                      value={displayName}
+                      onChange={(e) => setDisplayName(e.target.value)}
+                      className="mt-2"
+                      data-testid="input-display-name"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="username">Email Username</Label>
+                    <Input
+                      id="username"
+                      placeholder="e.g., jobs"
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      className="mt-2 font-mono"
+                      data-testid="input-username"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="domain">Domain</Label>
+                    <Select value={domain} onValueChange={setDomain}>
+                      <SelectTrigger className="mt-2 font-mono" data-testid="select-domain">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="agentmail.to">agentmail.to</SelectItem>
+                        <SelectItem value="agentmail.io">agentmail.io</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Your full email will be: {username || "username"}@{domain}
+                    </p>
+                  </div>
+                  <div className="flex gap-2 justify-end">
+                    <Button variant="outline" onClick={() => setShowCreateDialog(false)} data-testid="button-cancel-create">
+                      Cancel
+                    </Button>
+                    <Button 
+                      onClick={handleCreateInbox} 
+                      disabled={createInboxMutation.isPending}
+                      data-testid="button-submit-create"
+                    >
+                      {createInboxMutation.isPending ? (
+                        <>
+                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                          Creating...
+                        </>
+                      ) : (
+                        "Create Inbox"
+                      )}
+                    </Button>
+                  </div>
+                </div>
+              </DialogContent>
+            </Dialog>
           </div>
 
-          <div className="space-y-3">
-            {mockInboxes.map(inbox => (
-              <Card key={inbox.id} className="p-4">
-                <div className="flex items-start justify-between">
-                  <div className="flex items-start gap-4">
-                    <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0">
-                      <Inbox className="w-5 h-5 text-primary" />
-                    </div>
-                    <div>
-                      <h3 className="font-medium mb-1">{inbox.name}</h3>
-                      <p className="text-sm text-muted-foreground font-mono">{inbox.email}</p>
-                      <div className="flex items-center gap-2 mt-2">
-                        <Switch checked={inbox.active} data-testid={`switch-inbox-${inbox.id}`} />
-                        <span className="text-sm text-muted-foreground">Active</span>
+          {isLoading ? (
+            <div className="p-12 text-center text-muted-foreground">
+              <Loader2 className="w-8 h-8 animate-spin mx-auto mb-2" />
+              Loading inboxes...
+            </div>
+          ) : inboxes.length === 0 ? (
+            <Card className="p-12 text-center">
+              <Inbox className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
+              <h3 className="text-lg font-semibold mb-2">No inboxes yet</h3>
+              <p className="text-sm text-muted-foreground mb-4">
+                Create your first AgentMail inbox to start receiving candidate emails
+              </p>
+            </Card>
+          ) : (
+            <div className="space-y-3">
+              {inboxes.map(inbox => (
+                <Card key={inbox.id} className="p-4" data-testid={`card-inbox-${inbox.id}`}>
+                  <div className="flex items-start justify-between">
+                    <div className="flex items-start gap-4">
+                      <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0">
+                        <Inbox className="w-5 h-5 text-primary" />
+                      </div>
+                      <div>
+                        <h3 className="font-medium mb-1" data-testid={`text-inbox-name-${inbox.id}`}>{inbox.name}</h3>
+                        <p className="text-sm text-muted-foreground font-mono" data-testid={`text-inbox-email-${inbox.id}`}>{inbox.email}</p>
+                        <div className="flex items-center gap-2 mt-2">
+                          <Switch 
+                            checked={inbox.isActive} 
+                            onCheckedChange={(checked) => {
+                              updateInboxMutation.mutate({
+                                id: inbox.id,
+                                data: {
+                                  isActive: checked,
+                                  status: checked ? "active" : "inactive"
+                                }
+                              });
+                            }}
+                            data-testid={`switch-inbox-${inbox.id}`} 
+                          />
+                          <span className="text-sm text-muted-foreground">
+                            {inbox.isActive ? "Active" : "Inactive"}
+                          </span>
+                        </div>
                       </div>
                     </div>
+                    <Button 
+                      variant="ghost" 
+                      size="icon"
+                      onClick={() => deleteInboxMutation.mutate(inbox.id)}
+                      disabled={deleteInboxMutation.isPending}
+                      data-testid={`button-delete-inbox-${inbox.id}`}
+                    >
+                      {deleteInboxMutation.isPending ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Trash2 className="w-4 h-4 text-destructive" />
+                      )}
+                    </Button>
                   </div>
-                  <Button variant="ghost" size="icon" data-testid={`button-delete-inbox-${inbox.id}`}>
-                    <Trash2 className="w-4 h-4 text-destructive" />
-                  </Button>
-                </div>
-              </Card>
-            ))}
-          </div>
+                </Card>
+              ))}
+            </div>
+          )}
 
           <Card className="p-6">
             <h3 className="text-lg font-semibold mb-4">AgentMail API Key</h3>
