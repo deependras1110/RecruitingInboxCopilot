@@ -198,22 +198,51 @@ Respond in JSON format:
 }
 
 async function handleVendorOutreach(context: EmailContext): Promise<AgentResponse> {
-  const systemPrompt = `You are a polite but firm AI assistant. A vendor has sent a sales/marketing email.
-Write a brief, professional decline message. Keep it under 50 words.`;
+  const { organizationId, thread, latestMessageBody } = context;
+  
+  // Fetch organization's vendor preferences
+  const org = await storage.getOrganization(organizationId);
+  const vendorPreferences = org?.vendorPreferences || "";
+  
+  const systemPrompt = `You are an intelligent AI assistant managing vendor outreach emails. 
+Your job is to analyze vendor emails and respond based on the company's stated preferences.
+
+Company's Vendor Profile:
+${vendorPreferences || "No specific preferences provided. Default to polite decline."}
+
+Based on the vendor's offering and the company profile, determine one of three responses:
+1. **INTERESTED**: If the vendor's offering aligns with stated pain points or "what we're open to"
+2. **REQUEST_INFO**: If potentially relevant but need more specific information
+3. **DECLINE**: If not aligned with needs or in the "not interested" category
+
+Respond in JSON:
+{
+  "decision": "INTERESTED" | "REQUEST_INFO" | "DECLINE",
+  "reasoning": "brief explanation of why",
+  "responseEmail": "appropriate email response (professional, brief)",
+  "actionLabel": "vendor_interested" | "vendor_needs_info" | "vendor_declined"
+}`;
 
   const response = await openai.chat.completions.create({
     model: "gpt-4o-mini",
     messages: [
       { role: "system", content: systemPrompt },
-      { role: "user", content: `Write a decline message for: ${context.thread.subject}` },
+      { role: "user", content: `Subject: ${thread.subject}\n\nFrom: ${thread.fromEmail}\n\n${latestMessageBody}` },
     ],
-    temperature: 0.5,
+    temperature: 0.7,
+    response_format: { type: "json_object" },
   });
+
+  const result = JSON.parse(response.choices[0].message.content || "{}");
 
   return {
     action: "reply",
-    responseText: response.choices[0].message.content || "Thank you for reaching out. We're not interested at this time.",
-    labels: ["vendor", "replied"],
+    responseText: result.responseEmail || "Thank you for reaching out. We're not interested at this time.",
+    labels: ["vendor", result.actionLabel || "vendor_declined"],
+    metadata: {
+      vendorDecision: result.decision,
+      reasoning: result.reasoning,
+    },
   };
 }
 
