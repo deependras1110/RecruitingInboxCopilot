@@ -57,6 +57,8 @@ export const jobs = pgTable("jobs", {
   description: text("description").notNull(),
   requirements: text("requirements").array(),
   location: text("location"),
+  hiringManagerEmail: text("hiring_manager_email"),
+  technicalContactEmails: text("technical_contact_emails").array(),
   isActive: boolean("is_active").default(true).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });

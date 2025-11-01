@@ -15,11 +15,13 @@ export interface EmailContext {
 }
 
 export interface AgentResponse {
-  action: "reply" | "update_labels" | "create_candidate" | "escalate" | "no_action";
+  action: "reply" | "update_labels" | "create_candidate" | "escalate" | "no_action" | "forward";
   responseText?: string;
   labels?: string[];
   candidateData?: Partial<Candidate>;
   escalationReason?: string;
+  forwardTo?: string[];
+  ccEmails?: string[];
   metadata?: Record<string, any>;
 }
 
@@ -172,14 +174,25 @@ Respond in JSON format:
     });
   }
 
+  // Find the matched job and get technical contacts
+  const matchedJob = activeJobs.find(j => j.id === result.matchedJobId);
+  const ccEmails: string[] = [];
+  
+  // If this is a high-scoring candidate (>75) and job has technical contacts, CC them
+  if (result.score > 75 && matchedJob?.technicalContactEmails && matchedJob.technicalContactEmails.length > 0) {
+    ccEmails.push(...matchedJob.technicalContactEmails);
+  }
+
   return {
     action: "reply",
     responseText: result.responseEmail,
     labels: ["candidate", "screened"],
     candidateData: { id: candidate.id },
+    ccEmails: ccEmails.length > 0 ? ccEmails : undefined,
     metadata: {
       score: result.score,
       matchedJobId: result.matchedJobId,
+      ccedTechnicalContacts: ccEmails.length > 0 ? ccEmails : undefined,
     },
   };
 }
@@ -240,6 +253,26 @@ Respond in JSON:
 }
 
 async function handleHiringManagerInquiry(context: EmailContext): Promise<AgentResponse> {
+  // If there are jobs with hiring managers configured, forward to them
+  const jobsWithManagers = context.activeJobs.filter(j => j.hiringManagerEmail);
+  
+  if (jobsWithManagers.length > 0) {
+    // For now, forward to all hiring managers (you could make this smarter later)
+    const hiringManagerEmails = jobsWithManagers
+      .map(j => j.hiringManagerEmail)
+      .filter((email): email is string => !!email);
+    
+    return {
+      action: "forward",
+      forwardTo: hiringManagerEmails,
+      labels: ["hiring_manager", "forwarded"],
+      metadata: {
+        forwardedTo: hiringManagerEmails,
+        reason: "Hiring manager inquiry",
+      },
+    };
+  }
+  
   return {
     action: "update_labels",
     labels: ["hiring_manager", "needs_human"],

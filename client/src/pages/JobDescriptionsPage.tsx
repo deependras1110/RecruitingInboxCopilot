@@ -20,6 +20,7 @@ import { useToast } from "@/hooks/use-toast";
 
 const jobFormSchema = insertJobSchema.omit({ organizationId: true }).extend({
   requirements: z.string().optional(),
+  technicalContactEmails: z.string().optional(),
 });
 
 type JobFormData = z.infer<typeof jobFormSchema>;
@@ -39,6 +40,8 @@ export default function JobDescriptionsPage() {
       description: "",
       requirements: "",
       location: "",
+      hiringManagerEmail: "",
+      technicalContactEmails: "",
       isActive: true,
     },
   });
@@ -49,6 +52,9 @@ export default function JobDescriptionsPage() {
         ...data,
         requirements: data.requirements
           ? data.requirements.split("\n").map(r => r.trim()).filter(Boolean)
+          : [],
+        technicalContactEmails: data.technicalContactEmails
+          ? data.technicalContactEmails.split("\n").map(e => e.trim()).filter(Boolean)
           : [],
       };
       return apiRequest("POST", "/api/jobs", payload);
@@ -165,6 +171,51 @@ export default function JobDescriptionsPage() {
                           data-testid="input-job-requirements"
                         />
                       </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="hiringManagerEmail"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Hiring Manager Email</FormLabel>
+                      <FormControl>
+                        <Input
+                          {...field}
+                          value={field.value || ""}
+                          type="email"
+                          placeholder="hiring.manager@company.com"
+                          data-testid="input-hiring-manager-email"
+                        />
+                      </FormControl>
+                      <div className="text-xs text-muted-foreground">
+                        The AI will route hiring manager inquiries to this person
+                      </div>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="technicalContactEmails"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Technical Contacts (one per line)</FormLabel>
+                      <FormControl>
+                        <Textarea
+                          {...field}
+                          placeholder="engineer1@company.com&#10;engineer2@company.com&#10;tech.lead@company.com"
+                          rows={3}
+                          data-testid="input-technical-contacts"
+                        />
+                      </FormControl>
+                      <div className="text-xs text-muted-foreground">
+                        The AI will loop in these contacts for technical discussions
+                      </div>
                       <FormMessage />
                     </FormItem>
                   )}

@@ -184,6 +184,37 @@ export async function processAgentMailWebhook(payload: any): Promise<void> {
           description: `Automated response sent`,
           threadId: thread.id,
         });
+
+        // If there are CC emails (e.g., technical contacts for high-scoring candidates), notify them
+        if (agentResponse.ccEmails && agentResponse.ccEmails.length > 0) {
+          const ccSubject = `FYI: Strong candidate - ${subject}`;
+          const ccBody = `A high-scoring candidate has applied:\n\nFrom: ${from}\nSubject: ${subject}\n\nCandidate Score: ${agentResponse.metadata?.score || 'N/A'}/100\n\nOriginal message:\n${text || html || ""}\n\nOur automated response:\n${agentResponse.responseText}`;
+
+          for (const ccEmail of agentResponse.ccEmails) {
+            const ccResult = await sendEmailViaAgentMail({
+              inboxId: inboxId,
+              to: ccEmail,
+              subject: ccSubject,
+              text: ccBody,
+              threadId: threadId,
+              messageId: messageId,
+            });
+
+            if (ccResult.success) {
+              await storage.createActivity({
+                organizationId,
+                type: "notification_sent",
+                title: `Technical contact notified: ${ccEmail}`,
+                description: `Strong candidate alert sent`,
+                threadId: thread.id,
+                metadata: {
+                  notifiedEmail: ccEmail,
+                  candidateScore: agentResponse.metadata?.score,
+                },
+              });
+            }
+          }
+        }
       } else {
         console.error(`Failed to send email via AgentMail:`, sendResult.error);
         
@@ -194,6 +225,39 @@ export async function processAgentMailWebhook(payload: any): Promise<void> {
           description: sendResult.error || "Unknown error",
           threadId: thread.id,
         });
+      }
+    }
+
+    if (agentResponse.action === "forward" && agentResponse.forwardTo && agentResponse.forwardTo.length > 0) {
+      // Forward the email to the specified recipients (hiring managers, technical contacts, etc.)
+      const forwardSubject = `Fwd: ${subject}`;
+      const forwardBody = `Original email from ${from}:\n\n${text || html || ""}`;
+      
+      for (const recipientEmail of agentResponse.forwardTo) {
+        const forwardResult = await sendEmailViaAgentMail({
+          inboxId: inboxId,
+          to: recipientEmail,
+          subject: forwardSubject,
+          text: forwardBody,
+          threadId: threadId,
+          messageId: messageId,
+        });
+
+        if (forwardResult.success) {
+          await storage.createActivity({
+            organizationId,
+            type: "email_forwarded",
+            title: `Email forwarded to ${recipientEmail}`,
+            description: `Automatically forwarded: ${subject}`,
+            threadId: thread.id,
+            metadata: {
+              forwardedTo: recipientEmail,
+              reason: agentResponse.metadata?.reason || "Routing to stakeholder",
+            },
+          });
+        } else {
+          console.error(`Failed to forward email to ${recipientEmail}:`, forwardResult.error);
+        }
       }
     }
 
