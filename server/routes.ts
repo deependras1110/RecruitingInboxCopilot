@@ -121,7 +121,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/candidates", isAuthenticated, async (req: any, res: Response) => {
     try {
-      const validationResult = insertCandidateSchema.safeParse(req.body);
+      // Inject organizationId from authenticated user to prevent cross-tenant data creation
+      const payload = { ...req.body, organizationId: req.organizationId };
+      
+      const validationResult = insertCandidateSchema.safeParse(payload);
       if (!validationResult.success) {
         return res.status(400).json({ error: fromZodError(validationResult.error).message });
       }
@@ -184,7 +187,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/jobs", isAuthenticated, async (req: any, res: Response) => {
     try {
-      const validationResult = insertJobSchema.safeParse(req.body);
+      // Inject organizationId from authenticated user to prevent cross-tenant data creation
+      const payload = { ...req.body, organizationId: req.organizationId };
+      
+      const validationResult = insertJobSchema.safeParse(payload);
       if (!validationResult.success) {
         return res.status(400).json({ error: fromZodError(validationResult.error).message });
       }
