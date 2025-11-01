@@ -72,7 +72,7 @@ Preferred communication style: Simple, everyday language.
 - **Candidate Application Handler**: Processes job applications, extracts profile data, sends acknowledgments
 - **Vendor Filter**: Identifies and auto-declines vendor outreach
 - **Referral Handler**: Processes employee referrals with special treatment
-- **Hiring Manager Handler**: Routes internal hiring manager communications
+- **Hiring Manager Handler**: Routes internal hiring manager communications and auto-creates job postings from requisition requests
 - **Candidate Follow-up**: Manages follow-up sequences for candidates
 - **Escalation Handler**: Flags complex cases requiring human review
 
@@ -83,6 +83,14 @@ Preferred communication style: Simple, everyday language.
 - **High-Scoring Candidates** (score > 75): Technical contacts (job's technicalContactEmails) receive notification emails with candidate context
 - **Email Forwarding**: The "forward" action sends emails to specified recipients with original context
 - **CC Functionality**: High-priority candidate applications can CC technical team members
+
+**Automatic Job Creation**: The Hiring Manager Handler includes intelligent job requisition processing:
+1. **AI Classification**: Detects when a hiring manager email is a job requisition request versus a general inquiry
+2. **Data Extraction**: Uses OpenAI to extract structured job details (title, description, requirements, location) from the email
+3. **Auto-Creation**: When sufficient information is provided, automatically creates the job posting and sends a confirmation email
+4. **Info Requests**: If the email lacks required details, sends an automated reply requesting missing information (title, description, requirements, or location)
+5. **Activity Logging**: All auto-created jobs are logged in the activity feed with comprehensive metadata including job ID, title, location, and hiring manager email
+6. **Labels**: Threads are tagged with `job_created` (successful creation), `needs_info` (missing details), or `forwarded` (general inquiry)
 
 ### AgentMail Integration
 
@@ -116,6 +124,9 @@ Preferred communication style: Simple, everyday language.
 - `screened`: Candidate scoring completed
 - `needs_human`: Escalated for manual review
 - `followed_up`: Follow-up sent
+- `job_created`: Job posting automatically created from hiring manager request
+- `needs_info`: Job requisition needs additional information
+- `forwarded`: Email forwarded to another hiring manager
 
 ### External Dependencies
 

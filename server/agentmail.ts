@@ -27,20 +27,25 @@ interface AgentMailWebhookPayload {
 
 export async function processAgentMailWebhook(payload: any): Promise<void> {
   try {
-    console.log(`[Webhook] Received event: ${payload.event_type}`);
+    const eventType = payload.event_type || payload.event || payload.type;
+    console.log(`[Webhook] Received event: ${eventType}`);
+    console.log(`[Webhook] Full payload:`, JSON.stringify(payload, null, 2));
     
-    // AgentMail nests the actual message data inside a "message" object
-    const message = payload.message || payload;
+    // Handle different payload structures:
+    // 1. AgentMail SDK style: { event_type, message: { inbox_id, ... } }
+    // 2. Direct style: { event, data: { inboxId, ... } }
+    // 3. Flat style: { event_type, inbox_id, ... }
+    const message = payload.message || payload.data || payload;
     
-    const inboxId = message.inbox_id;
-    const from = message.from || message.from_;
+    const inboxId = message.inbox_id || message.inboxId;
+    const from = message.from?.email || message.from || message.from_;
     const to = message.to || [];
     const subject = message.subject || "";
-    const text = message.text || "";
-    const html = message.html || "";
-    const threadId = message.thread_id;
-    const messageId = message.message_id;
-    const timestamp = message.timestamp || message.created_at;
+    const text = message.text || message.message?.text || "";
+    const html = message.html || message.message?.html || "";
+    const threadId = message.thread_id || message.threadId;
+    const messageId = message.message_id || message.messageId || message.id;
+    const timestamp = message.timestamp || message.created_at || new Date().toISOString();
     
     console.log(`Processing message from ${from} to inbox ${inboxId}`);
 
