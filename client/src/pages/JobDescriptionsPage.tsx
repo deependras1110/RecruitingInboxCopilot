@@ -1,21 +1,79 @@
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
 import EmptyState from "@/components/EmptyState";
-import { Plus, MapPin, Briefcase, Users } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { Plus, MapPin, Briefcase, Users, X } from "lucide-react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { insertJobSchema } from "@shared/schema";
+import { z } from "zod";
 import type { Job } from "@shared/schema";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
+const jobFormSchema = insertJobSchema.omit({ organizationId: true }).extend({
+  requirements: z.string().optional(),
+});
+
+type JobFormData = z.infer<typeof jobFormSchema>;
 
 export default function JobDescriptionsPage() {
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const { toast } = useToast();
+
   const { data: jobs = [], isLoading } = useQuery<Job[]>({
     queryKey: ["/api/jobs"],
-    queryFn: async () => {
-      const response = await fetch("/api/jobs", {
-      });
-      return response.json();
-    }
   });
+
+  const form = useForm<JobFormData>({
+    resolver: zodResolver(jobFormSchema),
+    defaultValues: {
+      title: "",
+      description: "",
+      requirements: "",
+      location: "",
+      isActive: true,
+    },
+  });
+
+  const createJobMutation = useMutation({
+    mutationFn: async (data: JobFormData) => {
+      const payload = {
+        ...data,
+        requirements: data.requirements
+          ? data.requirements.split("\n").map(r => r.trim()).filter(Boolean)
+          : [],
+      };
+      return apiRequest("POST", "/api/jobs", payload);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
+      toast({
+        title: "Job created",
+        description: "Your job posting has been created successfully.",
+      });
+      setIsDialogOpen(false);
+      form.reset();
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to create job",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const onSubmit = (data: JobFormData) => {
+    createJobMutation.mutate(data);
+  };
 
   return (
     <div className="space-y-6">
@@ -24,10 +82,137 @@ export default function JobDescriptionsPage() {
           <h1 className="text-3xl font-semibold mb-2">Job Descriptions</h1>
           <p className="text-muted-foreground">Manage your open positions</p>
         </div>
-        <Button data-testid="button-add-job">
-          <Plus className="w-4 h-4 mr-2" />
-          Add Job
-        </Button>
+        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+          <DialogTrigger asChild>
+            <Button data-testid="button-add-job">
+              <Plus className="w-4 h-4 mr-2" />
+              Add Job
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>Create Job Posting</DialogTitle>
+            </DialogHeader>
+            <Form {...form}>
+              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+                <FormField
+                  control={form.control}
+                  name="title"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Job Title *</FormLabel>
+                      <FormControl>
+                        <Input
+                          {...field}
+                          placeholder="e.g., Senior Software Engineer"
+                          data-testid="input-job-title"
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="location"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Location</FormLabel>
+                      <FormControl>
+                        <Input
+                          {...field}
+                          value={field.value || ""}
+                          placeholder="e.g., San Francisco, CA (Remote)"
+                          data-testid="input-job-location"
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="description"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Description *</FormLabel>
+                      <FormControl>
+                        <Textarea
+                          {...field}
+                          placeholder="Describe the role, responsibilities, and what you're looking for..."
+                          rows={5}
+                          data-testid="input-job-description"
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="requirements"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Requirements (one per line)</FormLabel>
+                      <FormControl>
+                        <Textarea
+                          {...field}
+                          placeholder="5+ years of React experience&#10;Strong TypeScript skills&#10;Experience with Node.js"
+                          rows={4}
+                          data-testid="input-job-requirements"
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="isActive"
+                  render={({ field }) => (
+                    <FormItem className="flex items-center justify-between rounded-lg border p-4">
+                      <div className="space-y-0.5">
+                        <FormLabel className="text-base">Active</FormLabel>
+                        <div className="text-sm text-muted-foreground">
+                          Make this job posting active immediately
+                        </div>
+                      </div>
+                      <FormControl>
+                        <Switch
+                          checked={field.value}
+                          onCheckedChange={field.onChange}
+                          data-testid="switch-job-active"
+                        />
+                      </FormControl>
+                    </FormItem>
+                  )}
+                />
+
+                <div className="flex gap-3 justify-end pt-4">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setIsDialogOpen(false)}
+                    data-testid="button-cancel-job"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={createJobMutation.isPending}
+                    data-testid="button-submit-job"
+                  >
+                    {createJobMutation.isPending ? "Creating..." : "Create Job"}
+                  </Button>
+                </div>
+              </form>
+            </Form>
+          </DialogContent>
+        </Dialog>
       </div>
 
       {isLoading ? (
