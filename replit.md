@@ -50,7 +50,16 @@ Preferred communication style: Simple, everyday language.
 
 **Data Access Layer**: The `storage` module provides a clean abstraction over database operations with methods for CRUD operations on all entities. All queries include organization ID for tenant isolation.
 
-**Session Management**: Uses `express-session` with `connect-pg-simple` for PostgreSQL-backed session storage.
+**Session Management**: Uses `express-session` with `connect-pg-simple` for PostgreSQL-backed session storage. Session data is stored in the PostgreSQL database for persistence across server restarts.
+
+**Authentication & Authorization**: The application uses Replit Auth (OIDC) for secure user authentication. Key features:
+- **Automatic Organization Creation**: New users automatically get their own organization created on first login
+- **Session-Based Auth**: User sessions are managed via express-session with PostgreSQL storage
+- **Token Refresh**: Automatically refreshes expired access tokens using refresh tokens
+- **Middleware Protection**: All API routes (except public webhook) are protected by `isAuthenticated` middleware
+- **Tenant Isolation**: The `isAuthenticated` middleware fetches the user from the database and attaches their `organizationId` to the request, ensuring all operations are scoped to the correct organization
+- **Frontend Auth Flow**: Uses `useAuth` hook to check authentication status and conditionally render landing page vs authenticated app
+- **Security**: All mutation routes (POST /api/candidates, POST /api/jobs) inject `req.organizationId` from the authenticated user to prevent cross-tenant data creation
 
 ### Multi-Agent Workflow System
 
@@ -109,9 +118,15 @@ Preferred communication style: Simple, everyday language.
 
 ### API Design
 
-**RESTful Endpoints**: All API routes are prefixed with `/api` and accept an `X-Organization-Id` header for tenant isolation.
+**RESTful Endpoints**: All API routes are prefixed with `/api` and require authentication via Replit Auth. The authenticated user's organization ID is automatically attached to the request by the `isAuthenticated` middleware, ensuring tenant isolation without requiring client-side headers.
 
-**Key Routes**:
+**Authentication Routes**:
+- `GET /api/login` - Initiates Replit OAuth flow
+- `GET /api/callback` - OAuth callback that creates/updates user and establishes session
+- `GET /api/logout` - Destroys session and redirects to login page
+- `GET /api/auth/user` - Returns current authenticated user (requires auth)
+
+**Key Protected Routes** (all require authentication):
 - `GET /api/inboxes` - List organization inboxes
 - `POST /api/inboxes` - Create new inbox via AgentMail SDK with automatic webhook setup
 - `PATCH /api/inboxes/:id` - Update inbox status (activate/deactivate)
@@ -119,12 +134,18 @@ Preferred communication style: Simple, everyday language.
 - `GET /api/threads` - List threads with optional label and search filtering
 - `GET /api/threads/:id` - Thread details
 - `GET /api/threads/:id/messages` - Messages in a thread
-- `POST /api/threads/:id/reply` - Send reply to thread
+- `PATCH /api/threads/:id` - Update thread labels
+- `POST /api/candidates` - Create candidate (organizationId injected server-side)
+- `PATCH /api/candidates/:id` - Update candidate
 - `GET /api/candidates` - List candidates
+- `POST /api/jobs` - Create job (organizationId injected server-side)
+- `PATCH /api/jobs/:id` - Update job
 - `GET /api/jobs` - List jobs
 - `GET /api/activities` - Activity log with limit parameter
 - `GET /api/stats` - Dashboard statistics
-- `POST /webhooks/agentmail` - AgentMail webhook receiver
+
+**Public Routes**:
+- `POST /webhooks/agentmail` - AgentMail webhook receiver (public, verified via webhook secret)
 
 **Error Handling**: Routes return appropriate HTTP status codes with JSON error messages. The query client throws errors for non-OK responses.
 
