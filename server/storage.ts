@@ -32,12 +32,14 @@ export interface IStorage {
   getJob(id: string, organizationId: string): Promise<Job | undefined>;
   createJob(job: InsertJob): Promise<Job>;
   updateJob(id: string, organizationId: string, data: Partial<InsertJob>): Promise<Job>;
+  deleteJob(id: string, organizationId: string): Promise<void>;
   
   getCandidates(organizationId: string, filters?: { jobId?: string, status?: string }): Promise<Candidate[]>;
   getCandidate(id: string, organizationId: string): Promise<Candidate | undefined>;
   getCandidateByEmail(organizationId: string, email: string): Promise<Candidate | undefined>;
   createCandidate(candidate: InsertCandidate): Promise<Candidate>;
   updateCandidate(id: string, organizationId: string, data: Partial<InsertCandidate>): Promise<Candidate>;
+  deleteCandidate(id: string, organizationId: string): Promise<void>;
   
   getThreads(organizationId: string, filters?: { labels?: LabelType[], search?: string }): Promise<Thread[]>;
   getThread(id: string, organizationId: string): Promise<Thread | undefined>;
@@ -148,6 +150,12 @@ export class DbStorage implements IStorage {
     return updated;
   }
 
+  async deleteJob(id: string, organizationId: string): Promise<void> {
+    await db.delete(jobs).where(
+      and(eq(jobs.id, id), eq(jobs.organizationId, organizationId))
+    );
+  }
+
   async getCandidates(organizationId: string, filters?: { jobId?: string, status?: string }): Promise<Candidate[]> {
     const conditions = [eq(candidates.organizationId, organizationId)];
     
@@ -190,6 +198,12 @@ export class DbStorage implements IStorage {
       and(eq(candidates.id, id), eq(candidates.organizationId, organizationId))
     ).returning();
     return updated;
+  }
+
+  async deleteCandidate(id: string, organizationId: string): Promise<void> {
+    await db.delete(candidates).where(
+      and(eq(candidates.id, id), eq(candidates.organizationId, organizationId))
+    );
   }
 
   async getThreads(organizationId: string, filters?: { labels?: LabelType[], search?: string }): Promise<Thread[]> {

@@ -256,6 +256,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.delete("/api/candidates/:id", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const organizationId = req.organizationId;
+      
+      const candidate = await storage.getCandidate(req.params.id, organizationId);
+      if (!candidate) {
+        return res.status(404).json({ error: "Candidate not found" });
+      }
+      
+      await storage.deleteCandidate(req.params.id, organizationId);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting candidate:", error);
+      res.status(500).json({ error: "Failed to delete candidate" });
+    }
+  });
+
   app.get("/api/jobs", isAuthenticated, async (req: any, res: Response) => {
     try {
       const organizationId = req.organizationId;
@@ -319,6 +336,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error updating job:", error);
       res.status(500).json({ error: "Failed to update job" });
+    }
+  });
+
+  app.delete("/api/jobs/:id", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const organizationId = req.organizationId;
+      
+      const job = await storage.getJob(req.params.id, organizationId);
+      if (!job) {
+        return res.status(404).json({ error: "Job not found" });
+      }
+      
+      await storage.deleteJob(req.params.id, organizationId);
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting job:", error);
+      res.status(500).json({ error: "Failed to delete job" });
     }
   });
 
