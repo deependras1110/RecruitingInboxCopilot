@@ -255,9 +255,9 @@ export async function createInboxViaAgentMail(params: {
         const webhookResult: any = await (agentMailClient as any).webhooks?.create({
           inboxId: inboxId,
           url: params.webhookUrl,
-          events: ["message_received"],
+          eventTypes: ["message.received"],
         });
-        console.log(`[AgentMail] Webhook configured for inbox ${inboxId}`);
+        console.log(`[AgentMail] Webhook configured for inbox ${inboxId}:`, webhookResult);
       } catch (webhookError) {
         console.warn("[AgentMail] Could not set up webhook (will need manual configuration):", webhookError);
       }
