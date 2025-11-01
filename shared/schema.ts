@@ -17,6 +17,7 @@ export const sessions = pgTable(
 export const organizations = pgTable("organizations", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: text("name").notNull(),
+  vendorPreferences: text("vendor_preferences"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

@@ -16,6 +16,7 @@ import { eq, desc, and, inArray, or, ilike, sql } from "drizzle-orm";
 export interface IStorage {
   getOrganization(id: string): Promise<Organization | undefined>;
   createOrganization(org: InsertOrganization): Promise<Organization>;
+  updateOrganization(id: string, data: Partial<InsertOrganization>): Promise<Organization>;
   
   getUser(id: string): Promise<User | undefined>;
   getUserByEmail(email: string): Promise<User | undefined>;
@@ -63,6 +64,14 @@ export class DbStorage implements IStorage {
   async createOrganization(org: InsertOrganization): Promise<Organization> {
     const [created] = await db.insert(organizations).values(org).returning();
     return created;
+  }
+
+  async updateOrganization(id: string, data: Partial<InsertOrganization>): Promise<Organization> {
+    const [updated] = await db.update(organizations)
+      .set(data)
+      .where(eq(organizations.id, id))
+      .returning();
+    return updated;
   }
 
   async getUser(id: string): Promise<User | undefined> {
