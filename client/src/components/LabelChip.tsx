@@ -1,16 +1,8 @@
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import type { LabelType } from "@shared/schema";
 
-export type LabelType = 
-  | "unreplied"
-  | "replied"
-  | "candidate"
-  | "vendor"
-  | "referral"
-  | "hiring_manager"
-  | "screened"
-  | "needs_human"
-  | "followed_up";
+export type { LabelType };
 
 interface LabelChipProps {
   label: LabelType;
@@ -29,6 +21,9 @@ const labelConfig: Record<LabelType, { color: string; text: string }> = {
   screened: { color: "bg-teal-500/10 text-teal-700 dark:text-teal-400", text: "Screened" },
   needs_human: { color: "bg-red-500/10 text-red-700 dark:text-red-400", text: "Needs Review" },
   followed_up: { color: "bg-indigo-500/10 text-indigo-700 dark:text-indigo-400", text: "Followed Up" },
+  job_created: { color: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400", text: "Job Created" },
+  needs_info: { color: "bg-amber-500/10 text-amber-700 dark:text-amber-400", text: "Needs Info" },
+  forwarded: { color: "bg-cyan-500/10 text-cyan-700 dark:text-cyan-400", text: "Forwarded" },
 };
 
 export default function LabelChip({ label, className, isSelected, onClick }: LabelChipProps) {

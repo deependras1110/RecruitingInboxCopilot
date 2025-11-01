@@ -253,11 +253,155 @@ Respond in JSON:
 }
 
 async function handleHiringManagerInquiry(context: EmailContext): Promise<AgentResponse> {
-  // If there are jobs with hiring managers configured, forward to them
+  const { thread, latestMessageBody, organizationId } = context;
+  
+  // First, check if this is a job requisition request
+  const classificationPrompt = `You are a recruiting AI. Analyze this email from a hiring manager.
+Is this a job requisition request (asking to create/post a new job opening)?
+
+Respond in JSON:
+{
+  "isJobRequisition": true/false,
+  "reason": "brief explanation"
+}`;
+
+  const classificationResponse = await openai.chat.completions.create({
+    model: "gpt-4o-mini",
+    messages: [
+      { role: "system", content: classificationPrompt },
+      { role: "user", content: `From: ${thread.fromEmail}\nSubject: ${thread.subject}\n\n${latestMessageBody}` },
+    ],
+    temperature: 0.3,
+    response_format: { type: "json_object" },
+  });
+
+  const classification = JSON.parse(classificationResponse.choices[0].message.content || "{}");
+
+  // If this is a job requisition request, try to extract job details
+  if (classification.isJobRequisition) {
+    const extractionPrompt = `You are a recruiting AI. Extract job posting details from this hiring manager request.
+
+Required fields:
+- title: Job title
+- description: Job description (what they'll do)
+- location: Job location
+- requirements: Array of requirements/qualifications
+
+Respond in JSON:
+{
+  "hasEnoughInfo": true/false,
+  "title": "job title or null",
+  "description": "job description or null",
+  "location": "location or null",
+  "requirements": ["req1", "req2"] or [],
+  "missingFields": ["field1", "field2"] (if hasEnoughInfo is false)
+}`;
+
+    const extractionResponse = await openai.chat.completions.create({
+      model: "gpt-4o-mini",
+      messages: [
+        { role: "system", content: extractionPrompt },
+        { role: "user", content: `From: ${thread.fromEmail}\nSubject: ${thread.subject}\n\n${latestMessageBody}` },
+      ],
+      temperature: 0.3,
+      response_format: { type: "json_object" },
+    });
+
+    const jobData = JSON.parse(extractionResponse.choices[0].message.content || "{}");
+
+    // If we have enough information, create the job
+    if (jobData.hasEnoughInfo && jobData.title && jobData.description) {
+      const job = await storage.createJob({
+        organizationId,
+        title: jobData.title,
+        description: jobData.description,
+        location: jobData.location || "Not specified",
+        requirements: jobData.requirements || [],
+        hiringManagerEmail: thread.fromEmail,
+        technicalContactEmails: [],
+        isActive: true,
+      });
+
+      // Log the auto-created job in the activity feed
+      await storage.createActivity({
+        organizationId,
+        type: "job_created",
+        title: `Auto-created job: ${job.title}`,
+        description: `Job automatically created from hiring manager request (${thread.fromEmail})`,
+        threadId: thread.id,
+        metadata: {
+          jobId: job.id,
+          jobTitle: job.title,
+          location: job.location,
+          autoCreated: true,
+          hiringManager: thread.fromEmail,
+        },
+      });
+
+      const confirmationEmail = `Thank you for your job requisition request!
+
+I've created the job posting with the following details:
+
+Job Title: ${job.title}
+Location: ${job.location}
+Description: ${job.description}
+${job.requirements && job.requirements.length > 0 ? `\nRequirements:\n${job.requirements.map(r => `  - ${r}`).join('\n')}` : ''}
+
+The job posting is now active and I'll start screening candidates against these criteria. You'll receive notifications about strong candidates automatically.
+
+If you need to make any changes to this posting, please let me know!
+
+Best regards,
+Your Recruiting AI`;
+
+      return {
+        action: "reply",
+        responseText: confirmationEmail,
+        labels: ["hiring_manager", "job_created", "replied"],
+        metadata: {
+          jobId: job.id,
+          jobTitle: job.title,
+          autoCreated: true,
+        },
+      };
+    } else {
+      // Not enough information - ask for more details
+      const missingFieldsText = jobData.missingFields && jobData.missingFields.length > 0
+        ? jobData.missingFields.join(", ")
+        : "job title, description, location, and requirements";
+
+      const requestMoreInfoEmail = `Thank you for your job requisition request!
+
+To create an accurate job posting, I need some additional information:
+
+${jobData.missingFields && jobData.missingFields.length > 0 
+  ? `Missing details:\n${jobData.missingFields.map((f: string) => `  - ${f.charAt(0).toUpperCase() + f.slice(1)}`).join('\n')}`
+  : `Please provide:
+  - Job title
+  - Job description (what the person will do)
+  - Location (remote, hybrid, or office location)
+  - Key requirements and qualifications`}
+
+Once you provide these details, I'll create the job posting immediately and start screening candidates!
+
+Best regards,
+Your Recruiting AI`;
+
+      return {
+        action: "reply",
+        responseText: requestMoreInfoEmail,
+        labels: ["hiring_manager", "needs_info", "replied"],
+        metadata: {
+          requestedInfo: jobData.missingFields || ["title", "description", "location", "requirements"],
+        },
+      };
+    }
+  }
+
+  // Not a job requisition - check if we should forward to other hiring managers
   const jobsWithManagers = context.activeJobs.filter(j => j.hiringManagerEmail);
   
   if (jobsWithManagers.length > 0) {
-    // For now, forward to all hiring managers (you could make this smarter later)
     const hiringManagerEmails = jobsWithManagers
       .map(j => j.hiringManagerEmail)
       .filter((email): email is string => !!email);
@@ -273,6 +417,7 @@ async function handleHiringManagerInquiry(context: EmailContext): Promise<AgentR
     };
   }
   
+  // Default: escalate for human review
   return {
     action: "update_labels",
     labels: ["hiring_manager", "needs_human"],

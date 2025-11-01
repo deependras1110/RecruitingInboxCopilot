@@ -21,7 +21,7 @@ export default function ThreadsPage() {
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
   const [showComposeDialog, setShowComposeDialog] = useState(false);
 
-  const allLabels: LabelType[] = ["unreplied", "replied", "candidate", "vendor", "referral", "hiring_manager", "screened", "needs_human", "followed_up"];
+  const allLabels: LabelType[] = ["unreplied", "replied", "candidate", "vendor", "referral", "hiring_manager", "screened", "needs_human", "followed_up", "job_created", "needs_info", "forwarded"];
 
   const { data: threads = [], isLoading } = useQuery<Thread[]>({
     queryKey: ["/api/threads", { labels: selectedLabels, search: searchQuery }],

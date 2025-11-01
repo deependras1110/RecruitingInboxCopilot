@@ -146,4 +146,4 @@ export type InsertMessage = z.infer<typeof insertMessageSchema>;
 export type Activity = typeof activities.$inferSelect;
 export type InsertActivity = z.infer<typeof insertActivitySchema>;
 
-export type LabelType = "unreplied" | "replied" | "candidate" | "vendor" | "referral" | "hiring_manager" | "screened" | "needs_human" | "followed_up";
+export type LabelType = "unreplied" | "replied" | "candidate" | "vendor" | "referral" | "hiring_manager" | "screened" | "needs_human" | "followed_up" | "job_created" | "needs_info" | "forwarded";
