@@ -541,6 +541,43 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get("/api/organization/vendor-preferences", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const organizationId = req.organizationId;
+      const org = await storage.getOrganization(organizationId);
+      
+      if (!org) {
+        return res.status(404).json({ error: "Organization not found" });
+      }
+      
+      res.json({ vendorPreferences: org.vendorPreferences || "" });
+    } catch (error) {
+      console.error("Error fetching vendor preferences:", error);
+      res.status(500).json({ error: "Failed to fetch vendor preferences" });
+    }
+  });
+
+  app.patch("/api/organization/vendor-preferences", isAuthenticated, async (req: any, res: Response) => {
+    try {
+      const organizationId = req.organizationId;
+      const { vendorPreferences } = req.body;
+      
+      const updated = await storage.updateOrganization(organizationId, { vendorPreferences });
+      
+      await storage.createActivity({
+        organizationId,
+        type: "settings_updated",
+        title: "Vendor preferences updated",
+        description: "Company vendor profile has been updated",
+      });
+      
+      res.json({ vendorPreferences: updated.vendorPreferences || "" });
+    } catch (error) {
+      console.error("Error updating vendor preferences:", error);
+      res.status(500).json({ error: "Failed to update vendor preferences" });
+    }
+  });
+
   app.post("/webhooks/agentmail", async (req: any, res: Response) => {
     res.status(200).json({ received: true });
     
