@@ -3,12 +3,23 @@ import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import EmptyState from "@/components/EmptyState";
-import { Plus, MapPin, Briefcase, Users, X } from "lucide-react";
+import EditJobDialog from "@/components/EditJobDialog";
+import { Plus, MapPin, Briefcase, Users, X, Trash2 } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -27,6 +38,8 @@ type JobFormData = z.infer<typeof jobFormSchema>;
 
 export default function JobDescriptionsPage() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [editingJob, setEditingJob] = useState<Job | null>(null);
+  const [deletingJob, setDeletingJob] = useState<Job | null>(null);
   const { toast } = useToast();
 
   const { data: jobs = [], isLoading } = useQuery<Job[]>({
@@ -80,6 +93,27 @@ export default function JobDescriptionsPage() {
   const onSubmit = (data: JobFormData) => {
     createJobMutation.mutate(data);
   };
+
+  const deleteJobMutation = useMutation({
+    mutationFn: async (id: string) => {
+      return apiRequest("DELETE", `/api/jobs/${id}`, undefined);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/jobs"] });
+      toast({
+        title: "Success",
+        description: "Job deleted successfully",
+      });
+      setDeletingJob(null);
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to delete job",
+        variant: "destructive",
+      });
+    },
+  });
 
   return (
     <div className="space-y-6">
@@ -321,18 +355,57 @@ export default function JobDescriptionsPage() {
                 )}
               </CardContent>
               <CardFooter className="gap-2 flex-wrap">
-                <Button variant="outline" size="sm" className="flex-1" data-testid={`button-edit-job-${job.id}`}>
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  className="flex-1" 
+                  onClick={() => setEditingJob(job)}
+                  data-testid={`button-edit-job-${job.id}`}
+                >
                   Edit
                 </Button>
-                <Button variant="outline" size="sm" className="flex-1" data-testid={`button-view-candidates-${job.id}`}>
-                  <Users className="w-4 h-4 mr-2" />
-                  View Candidates
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  onClick={() => setDeletingJob(job)}
+                  data-testid={`button-delete-job-${job.id}`}
+                >
+                  <Trash2 className="w-4 h-4" />
                 </Button>
               </CardFooter>
             </Card>
           ))}
         </div>
       )}
+
+      {editingJob && (
+        <EditJobDialog
+          job={editingJob}
+          open={!!editingJob}
+          onOpenChange={(open) => !open && setEditingJob(null)}
+        />
+      )}
+
+      <AlertDialog open={!!deletingJob} onOpenChange={(open) => !open && setDeletingJob(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Job</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete "{deletingJob?.title}"? This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="button-cancel-delete-job">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => deletingJob && deleteJobMutation.mutate(deletingJob.id)}
+              className="bg-destructive hover:bg-destructive/90"
+              data-testid="button-confirm-delete-job"
+            >
+              {deleteJobMutation.isPending ? "Deleting..." : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

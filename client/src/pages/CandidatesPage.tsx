@@ -1,8 +1,10 @@
 import { useState } from "react";
 import CandidateCard from "@/components/CandidateCard";
 import EmptyState from "@/components/EmptyState";
+import EditCandidateDialog from "@/components/EditCandidateDialog";
 import { Input } from "@/components/ui/input";
-import { Search, Users } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Search, Users, Edit, Trash2 } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -10,13 +12,28 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useQuery } from "@tanstack/react-query";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { queryClient, apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 import type { Candidate } from "@shared/schema";
 
 
 export default function CandidatesPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [sortBy, setSortBy] = useState("score");
+  const [editingCandidate, setEditingCandidate] = useState<Candidate | null>(null);
+  const [deletingCandidate, setDeletingCandidate] = useState<Candidate | null>(null);
+  const { toast } = useToast();
 
   const { data: candidates = [], isLoading } = useQuery<Candidate[]>({
     queryKey: ["/api/candidates"],
@@ -25,6 +42,27 @@ export default function CandidatesPage() {
       });
       return response.json();
     }
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: string) => {
+      return apiRequest("DELETE", `/api/candidates/${id}`, undefined);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/candidates"] });
+      toast({
+        title: "Success",
+        description: "Candidate deleted successfully",
+      });
+      setDeletingCandidate(null);
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to delete candidate",
+        variant: "destructive",
+      });
+    },
   });
 
   const filteredCandidates = candidates
@@ -82,18 +120,66 @@ export default function CandidatesPage() {
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {filteredCandidates.map(candidate => (
-            <CandidateCard
-              key={candidate.id}
-              id={candidate.id}
-              name={candidate.name || "Unknown"}
-              email={candidate.email}
-              phone={candidate.phone}
-              score={candidate.score}
-              status={candidate.status}
-            />
+            <div key={candidate.id} className="relative">
+              <CandidateCard
+                id={candidate.id}
+                name={candidate.name || "Unknown"}
+                email={candidate.email}
+                phone={candidate.phone}
+                score={candidate.score}
+                status={candidate.status}
+              />
+              <div className="absolute top-4 right-4 flex gap-2">
+                <Button
+                  size="icon"
+                  variant="outline"
+                  onClick={() => setEditingCandidate(candidate)}
+                  data-testid={`button-edit-candidate-${candidate.id}`}
+                >
+                  <Edit className="w-4 h-4" />
+                </Button>
+                <Button
+                  size="icon"
+                  variant="outline"
+                  onClick={() => setDeletingCandidate(candidate)}
+                  data-testid={`button-delete-candidate-${candidate.id}`}
+                >
+                  <Trash2 className="w-4 h-4" />
+                </Button>
+              </div>
+            </div>
           ))}
         </div>
       )}
+
+      {editingCandidate && (
+        <EditCandidateDialog
+          candidate={editingCandidate}
+          open={!!editingCandidate}
+          onOpenChange={(open) => !open && setEditingCandidate(null)}
+        />
+      )}
+
+      <AlertDialog open={!!deletingCandidate} onOpenChange={(open) => !open && setDeletingCandidate(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Candidate</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete {deletingCandidate?.name || deletingCandidate?.email}? This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="button-cancel-delete">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => deletingCandidate && deleteMutation.mutate(deletingCandidate.id)}
+              className="bg-destructive hover:bg-destructive/90"
+              data-testid="button-confirm-delete"
+            >
+              {deleteMutation.isPending ? "Deleting..." : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
