@@ -1,0 +1,225 @@
+Build a production-quality SaaS web app called “Recruiting Inbox Copilot” for recruiters and talent teams. You, Replit, must choose the tech stack, database, libraries, and agent runtime automatically. I only care about functionality, reliability, and a clean UX.
+
+Core Concept
+
+A logged-in user connects or provisions AgentMail inboxes and the app runs a multi-agent workflow over incoming email to automate recruiting operations:
+
+triage + labeling
+
+auto-replies
+
+candidate profile extraction
+
+simple JD-aware screening/scorecards
+
+vendor filtering/declines
+
+referral handling
+
+follow-ups and nudges
+
+human-in-the-loop escalation
+
+activity tracking & lightweight analytics
+
+You are responsible for wiring AgentMail (https://docs.agentmail.to/welcome
+) for inbox creation, sending/replying to messages, labels, threads, and webhooks. The app must include all endpoints, UI pages, and background jobs necessary to demo end-to-end.
+
+High-Level Requirements
+
+Authentication & Multi-Tenant SaaS
+
+Email/password auth, sessions/tokens, password reset.
+
+Each user belongs to an organization/tenant. Data must be tenant-isolated.
+
+Basic roles: owner, member (owner can manage billing & org-wide settings).
+
+AgentMail Integration (mandatory)
+
+Create or connect inboxes: allow creating one or more AgentMail inboxes per user/org. Store returned identifiers and display the inbox address (AgentMail can default to @agentmail.to).
+
+Webhooks: expose a public POST endpoint (e.g., /webhooks/agentmail) to receive message.received events. Acknowledge with 200 immediately; process in background.
+
+Send & reply: when the app replies via AgentMail, always send both text and html.
+
+Threads & Labels: show thread lists and details. Use labels to drive state (unreplied, replied, candidate, vendor, referral, hiring_manager, screened, needs_human, followed_up).
+
+Environment: read AGENTMAIL_API_KEY from env. Provide a settings screen to paste the key.
+
+Multi-Agent Workflow
+Implement agents as first-class services or modules. They can be function-based with a simple dispatcher:
+
+ClassifierAgent: On message.received, classify message into one of:
+
+candidate, vendor, referral, hiring_manager, internal, or unclear
+
+Always add unreplied on new inbound.
+
+Use heuristics + LLM (your choice). Keep prompt concise and robust.
+
+CandidateConciergeAgent (if candidate):
+
+Parse body/attachments to extract candidate profile:
+
+name, email, phone (if present), LinkedIn, GitHub, location, skills (top N), years exp, current role.
+
+Persist candidate profile and link to the thread.
+
+Auto-acknowledge with a warm reply, add replied, keep candidate.
+
+ScreeningAgent (JD-aware):
+
+Users can create lightweight Job Descriptions (JDs) with must_have and nice_to_have skills.
+
+For candidate threads, compute a score (e.g., +10 per must-have, +5 per nice-to-have; cap at 100).
+
+Save the score and generate a short scorecard summary visible in UI.
+
+VendorFilterAgent (if vendor):
+
+Auto-decline politely, add vendor, remove unreplied.
+
+ReferralAgent (if referral):
+
+Extract referred person’s name/email/social links if present.
+
+Send a warm intro email to the referred candidate from a new thread (using any active inbox).
+
+Update the original thread with a status note and referral label.
+
+HMPokeAgent (hiring manager nudges):
+
+If a hiring manager thread is idle beyond a configurable threshold (e.g., 48h), send a short, polite nudge with a concise recap and a CTA to pick a time.
+
+FollowUpAgent (candidate nudges):
+
+If a candidate thread remains unreplied after N hours, send a single polite follow-up and mark followed_up.
+
+EscalationAgent:
+
+If classification confidence is low or something looks off, add needs_human and notify the user via email and an in-app alert.
+
+Configuration UI
+
+Inboxes: list, create, deactivate, set display name/from name.
+
+Agent Settings:
+
+Labels vocabulary (pre-seed above; allow edits).
+
+Reply templates (text areas)—candidate_ack, vendor_decline, hm_nudge, followup.
+
+Follow-up delay hours (default 48).
+
+JD Manager:
+
+CRUD JDs with title, must_have[], nice_to_have[], and a free-text blurb.
+
+Pick a default JD for screening (or map by thread keyword if easy).
+
+Threads & Activity
+
+Threads page with filters: label chips, inbox, date range, search by subject or email. Show columns:
+
+subject, counterparty (from), label chips, last update, inbox name, score (if candidate).
+
+Thread drawer or details page:
+
+Render recent messages in the thread.
+
+Show candidate card if extracted (name, links, skills, score, last action).
+
+Buttons: “Send Ack Again”, “Mark Needs Human”, “Advance/Reject” (update labels).
+
+Activity feed (dashboard widget + separate page):
+
+Paginated, most recent 50 events (message received, auto-reply sent, labels changed, follow-up sent, score computed, vendor declined, referral created).
+
+Live updates via polling or websockets—your choice.
+
+Analytics (lightweight):
+
+Today/7-day: # inbound, # candidates, # vendors filtered, # auto-replies, avg candidate score.
+
+A tiny chart is sufficient, or simple KPI cards.
+
+Data & Models (conceptual—choose schema/DB yourself)
+
+User, Organization, Inbox, AgentSettings, JD, ThreadSnapshot, Candidate, ActivityEvent, ApiKey (for AgentMail).
+
+Ensure referential integrity and multi-tenant isolation.
+
+Provide seed/defaults on first run (one sample JD and reply templates).
+
+Admin & Safety
+
+Owner can invite/remove members.
+
+Rate-limit outbound messages to avoid abuse (simple per-inbox/hour cap).
+
+Sanitize HTML and handle attachments safely.
+
+Basic audit log in Activity.
+
+Developer Experience
+
+Clear README with:
+
+env vars (AGENTMAIL_API_KEY, BASE_URL, app secret)
+
+how to run locally and how to expose the webhook publicly (Replit URL is fine)
+
+test instructions and a demo script
+
+Minimal tests for: classification fallback, JD scoring, webhook 200/async processing, label transitions.
+
+Demo Script (baked into README)
+
+Create an inbox (shows generated address).
+
+Register webhook.
+
+Send 4 real emails to that inbox:
+
+Candidate interest + LinkedIn → auto-ack, candidate created, score displayed.
+
+Vendor pitch → auto-decline, vendor label added.
+
+Referral note → referred candidate gets warm intro in new thread; original thread updated.
+
+Hiring manager asking status → after simulated idle, nudge is sent.
+
+Show Dashboard KPIs updating, Activity feed entries, and Thread details with scorecard.
+
+Acceptance Criteria
+
+Users can register, login, and invite another user.
+
+Users can create/connect at least one AgentMail inbox and see its address.
+
+Webhook receives message.received, returns 200 fast, and triggers background processing.
+
+Classifier assigns sensible labels; state machine uses labels to drive actions.
+
+Auto-replies go out via AgentMail with both text and HTML.
+
+Candidate profiles are extracted and stored; JD scoring appears in UI.
+
+Vendor messages receive polite decline automatically.
+
+Follow-up and hiring-manager nudge can be triggered (time-based or via a “simulate” button).
+
+All key events are visible in Activity; basic analytics render.
+
+Multi-tenant isolation verified (one org can’t see another org’s data).
+
+Notes
+
+You choose ALL technologies (frontend, backend, DB, agents, message queues, websockets, etc.). Prioritize speed, reliability, and simplicity suitable for a hackathon demo.
+
+Keep prompts small and deterministic; use heuristics where practical.
+
+Make the UI clean, minimal, and fast.
+
+Deliver a fully runnable Replit project with the above functionality.
