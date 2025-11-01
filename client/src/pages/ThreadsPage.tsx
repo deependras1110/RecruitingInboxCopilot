@@ -4,9 +4,12 @@ import EmptyState from "@/components/EmptyState";
 import LabelChip, { type LabelType } from "@/components/LabelChip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Search, Filter, Inbox, X } from "lucide-react";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Search, Filter, Inbox, X, Mail, Clock } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import type { Thread } from "@shared/schema";
+import { formatDistanceToNow } from "date-fns";
+import type { Thread, Message } from "@shared/schema";
 
 const ORGANIZATION_ID = "621ee8a7-f075-45fb-8105-3daedf180787";
 
@@ -14,6 +17,7 @@ export default function ThreadsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedLabels, setSelectedLabels] = useState<LabelType[]>([]);
   const [showFilters, setShowFilters] = useState(false);
+  const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
 
   const allLabels: LabelType[] = ["unreplied", "replied", "candidate", "vendor", "referral", "hiring_manager", "screened", "needs_human", "followed_up"];
 
@@ -41,6 +45,28 @@ export default function ThreadsPage() {
         : [...prev, label]
     );
   };
+
+  const { data: selectedThread } = useQuery<Thread>({
+    queryKey: ["/api/threads", selectedThreadId],
+    queryFn: async () => {
+      const response = await fetch(`/api/threads/${selectedThreadId}`, {
+        headers: { "X-Organization-Id": ORGANIZATION_ID }
+      });
+      return response.json();
+    },
+    enabled: !!selectedThreadId,
+  });
+
+  const { data: messages = [] } = useQuery<Message[]>({
+    queryKey: ["/api/threads", selectedThreadId, "messages"],
+    queryFn: async () => {
+      const response = await fetch(`/api/threads/${selectedThreadId}/messages`, {
+        headers: { "X-Organization-Id": ORGANIZATION_ID }
+      });
+      return response.json();
+    },
+    enabled: !!selectedThreadId,
+  });
 
   return (
     <div className="space-y-6">
@@ -126,10 +152,89 @@ export default function ThreadsPage() {
               labels={(thread.labels || []) as LabelType[]}
               lastUpdate={new Date(thread.lastMessageAt)}
               inboxName="Inbox"
+              onClick={() => setSelectedThreadId(thread.id)}
             />
           ))}
         </div>
       )}
+
+      <Sheet open={!!selectedThreadId} onOpenChange={(open) => !open && setSelectedThreadId(null)}>
+        <SheetContent className="w-full sm:max-w-2xl overflow-y-auto" data-testid="thread-detail-sheet">
+          {selectedThread && (
+            <>
+              <SheetHeader>
+                <SheetTitle className="text-2xl pr-8" data-testid="text-thread-subject">
+                  {selectedThread.subject}
+                </SheetTitle>
+              </SheetHeader>
+              
+              <div className="mt-6 space-y-4">
+                <div className="flex items-center gap-3">
+                  <Avatar className="w-10 h-10">
+                    <AvatarFallback>
+                      {(selectedThread.fromName || selectedThread.fromEmail).split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2)}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="flex-1">
+                    <p className="font-medium" data-testid="text-thread-from-name">
+                      {selectedThread.fromName || selectedThread.fromEmail}
+                    </p>
+                    <p className="text-sm text-muted-foreground" data-testid="text-thread-from-email">
+                      {selectedThread.fromEmail}
+                    </p>
+                  </div>
+                  <div className="text-sm text-muted-foreground">
+                    <Clock className="w-4 h-4 inline mr-1" />
+                    {formatDistanceToNow(new Date(selectedThread.lastMessageAt), { addSuffix: true })}
+                  </div>
+                </div>
+
+                <div className="flex gap-2 flex-wrap">
+                  {(selectedThread.labels || []).map((label) => (
+                    <LabelChip key={label} label={label as LabelType} />
+                  ))}
+                </div>
+
+                <div className="border-t pt-4 space-y-4">
+                  <h3 className="font-semibold flex items-center gap-2">
+                    <Mail className="w-4 h-4" />
+                    Messages ({messages.length})
+                  </h3>
+                  {messages.length === 0 ? (
+                    <p className="text-muted-foreground text-sm">Loading messages...</p>
+                  ) : (
+                    <div className="space-y-4">
+                      {messages.map((message) => (
+                        <div 
+                          key={message.id} 
+                          className={`p-4 rounded-lg border ${message.isOutbound ? 'bg-primary/5 border-primary/20' : 'bg-muted/50'}`}
+                          data-testid={`message-item-${message.id}`}
+                        >
+                          <div className="flex justify-between items-start mb-2">
+                            <div>
+                              <p className="font-medium text-sm">
+                                {message.isOutbound ? 'You' : message.fromEmail}
+                              </p>
+                              <p className="text-xs text-muted-foreground">
+                                To: {message.toEmail}
+                              </p>
+                            </div>
+                            <span className="text-xs text-muted-foreground">
+                              {formatDistanceToNow(new Date(message.createdAt), { addSuffix: true })}
+                            </span>
+                          </div>
+                          <p className="text-sm font-medium mb-1">{message.subject}</p>
+                          <p className="text-sm whitespace-pre-wrap">{message.body}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }
