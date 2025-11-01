@@ -279,22 +279,29 @@ Respond in JSON:
 
   // If this is a job requisition request, try to extract job details
   if (classification.isJobRequisition) {
-    const extractionPrompt = `You are a recruiting AI. Extract job posting details from this hiring manager request.
+    const extractionPrompt = `You are a recruiting AI. Analyze this hiring manager's job requisition request and evaluate if it contains ADEQUATE information to create a professional job posting.
 
-Required fields:
-- title: Job title
-- description: Job description (what they'll do)
-- location: Job location
-- requirements: Array of requirements/qualifications
+Evaluate each field for both presence AND quality:
+
+1. **Title**: Must be specific (e.g., "Senior React Developer" not just "developer")
+2. **Description**: Must explain what the person will actually do, not just "we need someone" - needs at least 1-2 sentences of substance
+3. **Location**: Must be clear (e.g., "San Francisco, CA - Remote", "New York office", "Hybrid - Austin, TX")
+4. **Requirements**: Should have at least 2-3 meaningful qualifications/skills
+
+IMPORTANT: Set "hasEnoughInfo" to TRUE only if ALL fields have ADEQUATE detail. If information is too vague, incomplete, or lacking substance, set it to FALSE and specify what needs improvement.
 
 Respond in JSON:
 {
   "hasEnoughInfo": true/false,
-  "title": "job title or null",
-  "description": "job description or null",
-  "location": "location or null",
+  "title": "extracted job title or null",
+  "description": "extracted job description or null",
+  "location": "extracted location or null",
   "requirements": ["req1", "req2"] or [],
-  "missingFields": ["field1", "field2"] (if hasEnoughInfo is false)
+  "inadequateFields": [
+    {"field": "title", "issue": "too vague, needs specificity"},
+    {"field": "description", "issue": "lacks detail about responsibilities"}
+  ],
+  "feedbackForHiringManager": "brief message about what needs improvement"
 }`;
 
     const extractionResponse = await openai.chat.completions.create({
@@ -366,23 +373,28 @@ Your Recruiting AI`;
       };
     } else {
       // Not enough information - ask for more details
-      const missingFieldsText = jobData.missingFields && jobData.missingFields.length > 0
-        ? jobData.missingFields.join(", ")
-        : "job title, description, location, and requirements";
+      let detailsNeeded = "";
+      
+      if (jobData.inadequateFields && jobData.inadequateFields.length > 0) {
+        detailsNeeded = "I need more details to create a complete job posting:\n\n" +
+          jobData.inadequateFields.map((item: any) => 
+            `  • ${item.field.charAt(0).toUpperCase() + item.field.slice(1)}: ${item.issue}`
+          ).join('\n');
+      } else if (jobData.feedbackForHiringManager) {
+        detailsNeeded = jobData.feedbackForHiringManager;
+      } else {
+        detailsNeeded = `Please provide complete details:
+  • Job title (be specific, e.g., "Senior Frontend Developer" not just "developer")
+  • Job description (what will they do day-to-day? what's the role about?)
+  • Location (office location, remote, or hybrid)
+  • Requirements (at least 2-3 key qualifications or skills needed)`;
+      }
 
       const requestMoreInfoEmail = `Thank you for your job requisition request!
 
-To create an accurate job posting, I need some additional information:
+${detailsNeeded}
 
-${jobData.missingFields && jobData.missingFields.length > 0 
-  ? `Missing details:\n${jobData.missingFields.map((f: string) => `  - ${f.charAt(0).toUpperCase() + f.slice(1)}`).join('\n')}`
-  : `Please provide:
-  - Job title
-  - Job description (what the person will do)
-  - Location (remote, hybrid, or office location)
-  - Key requirements and qualifications`}
-
-Once you provide these details, I'll create the job posting immediately and start screening candidates!
+Once you provide these details, I'll create the job posting right away and start screening candidates for you!
 
 Best regards,
 Your Recruiting AI`;
@@ -392,7 +404,8 @@ Your Recruiting AI`;
         responseText: requestMoreInfoEmail,
         labels: ["hiring_manager", "needs_info", "replied"],
         metadata: {
-          requestedInfo: jobData.missingFields || ["title", "description", "location", "requirements"],
+          inadequateFields: jobData.inadequateFields || [],
+          feedback: jobData.feedbackForHiringManager,
         },
       };
     }

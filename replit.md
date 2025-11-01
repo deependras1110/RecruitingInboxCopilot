@@ -86,11 +86,12 @@ Preferred communication style: Simple, everyday language.
 
 **Automatic Job Creation**: The Hiring Manager Handler includes intelligent job requisition processing:
 1. **AI Classification**: Detects when a hiring manager email is a job requisition request versus a general inquiry
-2. **Data Extraction**: Uses OpenAI to extract structured job details (title, description, requirements, location) from the email
-3. **Auto-Creation**: When sufficient information is provided, automatically creates the job posting and sends a confirmation email
-4. **Info Requests**: If the email lacks required details, sends an automated reply requesting missing information (title, description, requirements, or location)
-5. **Activity Logging**: All auto-created jobs are logged in the activity feed with comprehensive metadata including job ID, title, location, and hiring manager email
-6. **Labels**: Threads are tagged with `job_created` (successful creation), `needs_info` (missing details), or `forwarded` (general inquiry)
+2. **Quality Evaluation**: Uses AI to assess whether information is adequate for creating a professional job posting, not just checking for presence of fields but evaluating quality and specificity of each field (title must be specific, description must have substance, location must be clear, requirements must include 2-3+ meaningful qualifications)
+3. **Data Extraction**: Extracts structured job details (title, description, requirements, location) from the email with quality validation
+4. **Auto-Creation**: When information is adequate and complete, automatically creates the job posting and sends a confirmation email
+5. **Smart Feedback**: If information is inadequate or too vague, sends detailed feedback specifying exactly what needs improvement for each field (e.g., "Title: too vague, needs specificity" or "Description: lacks detail about responsibilities")
+6. **Activity Logging**: All auto-created jobs are logged in the activity feed with comprehensive metadata including job ID, title, location, and hiring manager email
+7. **Labels**: Threads are tagged with `job_created` (successful creation), `needs_info` (inadequate details), or `forwarded` (general inquiry)
 
 ### AgentMail Integration
 
